@@ -106,3 +106,77 @@ func TestStoreCRUDIdempotencyAndAnalytics(t *testing.T) {
 		t.Fatalf("re-import should skip duplicates: imp=%d skip=%d err=%v", imp, skip, err)
 	}
 }
+
+func TestFoodAnalyticsAndDishes(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer store.Close()
+
+	cats, _ := store.ListCategories(false)
+	accs, _ := store.ListAccounts(false)
+
+	// Food lunch & drink & non-food expense
+	_, _, err = store.CreateTransaction(CreateTxInput{
+		ClientTxID:  "f1",
+		AmountCents: 2800,
+		CategoryID:  cats[0].ID, // 餐饮
+		AccountID:   accs[0].ID,
+		TxDate:      "2026-12-25",
+		TxTime:      "12:15",
+		FoodItems:   "牛肉面 + 荷包蛋",
+		MealType:    "lunch",
+	})
+	if err != nil {
+		t.Fatalf("f1: %v", err)
+	}
+	_, _, err = store.CreateTransaction(CreateTxInput{
+		ClientTxID:  "f2",
+		AmountCents: 2200,
+		CategoryID:  cats[2].ID, // 饮品
+		AccountID:   accs[1].ID,
+		TxDate:      "2026-12-25",
+		TxTime:      "15:00",
+		FoodItems:   "热桂花拿铁",
+		MealType:    "drink",
+	})
+	if err != nil {
+		t.Fatalf("f2: %v", err)
+	}
+	_, _, err = store.CreateTransaction(CreateTxInput{
+		ClientTxID:  "f3",
+		AmountCents: 3000,
+		CategoryID:  cats[0].ID,
+		AccountID:   accs[0].ID,
+		TxDate:      "2026-12-24",
+		TxTime:      "12:30",
+		FoodItems:   "牛肉面",
+		MealType:    "lunch",
+	})
+	if err != nil {
+		t.Fatalf("f3: %v", err)
+	}
+	_, _, err = store.CreateTransaction(CreateTxInput{
+		ClientTxID:  "nf1",
+		AmountCents: 10000,
+		CategoryID:  cats[3].ID, // 购物 (non-food)
+		AccountID:   accs[0].ID,
+		TxDate:      "2026-12-25",
+		Note:        "围巾",
+	})
+	if err != nil {
+		t.Fatalf("nf1: %v", err)
+	}
+
+	fa, err := store.GetFoodAnalytics("2026-12")
+	if err != nil {
+		t.Fatalf("food analytics: %v", err)
+	}
+	if fa.TotalCents != 8000 || fa.Count != 3 || fa.MonthAllCents != 18000 {
+		t.Fatalf("unexpected food stats: total=%d count=%d all=%d", fa.TotalCents, fa.Count, fa.MonthAllCents)
+	}
+	if len(fa.TopDishes) == 0 || fa.TopDishes[0].Name != "牛肉面" || fa.TopDishes[0].Count != 2 {
+		t.Fatalf("expected 牛肉面 x2 at top, got %+v", fa.TopDishes)
+	}
+}

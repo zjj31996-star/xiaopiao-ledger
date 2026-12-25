@@ -132,6 +132,7 @@
 
             <nav class="desk-nav" aria-label="主导航">
               <button type="button" class="desk-tab active" data-view="journal">📖 手账</button>
+              <button type="button" class="desk-tab" data-view="food">🍜 美食</button>
               <button type="button" class="desk-tab" data-view="ledger">🧾 流水</button>
               <button type="button" class="desk-tab" data-view="stats">📊 统计</button>
               <button type="button" class="desk-tab" data-view="settings">⚙ 设置</button>
@@ -147,6 +148,9 @@
           <div class="top-right">
             <button type="button" class="sk-thin sync-pill hidden" id="syncBadgeBtn" title="点击立即同步离线记录">
               <span class="sync-dot"></span><span id="syncBadgeText">待同步 0</span>
+            </button>
+            <button type="button" class="sk-thin icon-btn mobile-only" id="mobileCalBtn" aria-label="月历热力图" title="月历热力图">
+              <svg width="18" height="18"><use href="#n-cal"/></svg>
             </button>
             <button type="button" class="sk-thin icon-btn mobile-only" id="mobileLedgerBtn" aria-label="搜索流水" title="流水与搜索">
               <svg width="18" height="18"><use href="#n-list"/></svg>
@@ -292,6 +296,17 @@
                   </div>
                 </div>
                 <div id="inlineCatRow" class="inline-cats"></div>
+                <div id="inlineFoodRow" class="inline-food-row">
+                  <select id="inlineMealSelect" class="sk-thin inline-chip" aria-label="餐次">
+                    <option value="">自动餐次</option>
+                    <option value="breakfast">🌅 早餐</option>
+                    <option value="lunch">☀️ 午餐</option>
+                    <option value="dinner">🌙 晚餐</option>
+                    <option value="snack">🍢 加餐</option>
+                    <option value="drink">☕ 饮品</option>
+                  </select>
+                  <input id="inlineFoodInput" type="text" class="sk-thin inline-note hand" placeholder="🍜 吃了什么？（如：牛肉面、冰美式）" maxlength="100" />
+                </div>
                 <div class="inline-bottom">
                   <input id="inlineDateInput" type="date" class="sk-thin inline-chip mono" aria-label="消费日期" />
                   <select id="inlineAccountSelect" class="sk-thin inline-chip" aria-label="支付方式"></select>
@@ -299,6 +314,57 @@
                   <button type="button" class="sk-pill pop-sm btn-primary hand bold" id="inlineSaveBtn">记下 ↵</button>
                 </div>
               </div>
+            </section>
+          </div>
+        </main>
+
+        <!-- VIEW 1.5: FOOD JOURNAL (Dedicated 干饭/美食开支消费模块) -->
+        <main id="view-food" class="view">
+          <div class="single-page">
+            <div class="food-hero-grid">
+              <section class="sheet-card sk-thin food-hero-card">
+                <div class="tape tape-gingham card-tape"></div>
+                <div class="food-hero-head">
+                  <div>
+                    <div class="hand hero-kicker" id="foodMonthKicker">本月干饭一共花了</div>
+                    <div class="big-amount-wrap">
+                      <svg class="brush-underline" viewBox="0 0 248 22" preserveAspectRatio="none">
+                        <path d="M4 13 Q 36 5 74 13 T 156 12 T 242 13" fill="none" stroke="var(--mari)" stroke-width="11" stroke-linecap="round" opacity=".62" />
+                      </svg>
+                      <div class="num big-amount small-big" id="foodMonthTotal">0<sup class="cents">.00</sup></div>
+                    </div>
+                  </div>
+                  <button type="button" class="sk-pill pop btn-primary hand" id="foodQuickAddBtn">🍜 记一顿饭</button>
+                </div>
+                <div class="stats-badges mt-sm" id="foodMetaBadges"></div>
+              </section>
+
+              <section class="ruled-paper sk-thin food-dishes-card">
+                <div class="tape tape-stripe sticky-tape"></div>
+                <div class="section-head tight">
+                  <span class="hand bold">🏆 本月常吃榜单</span>
+                  <span class="text-xs muted" id="foodDishCountHint">点菜名可筛选</span>
+                </div>
+                <div id="foodTopDishes" class="dish-chips-wall"></div>
+              </section>
+            </div>
+
+            <!-- Meal Type Breakdown Cards -->
+            <section class="mt-md">
+              <div class="section-head tight">
+                <span class="hand bold">🍽 各餐次花费分布</span>
+                <button type="button" class="sk-thin mini-btn hidden" id="foodClearFilterBtn">查看全部美食</button>
+              </div>
+              <div id="foodMealGrid" class="meal-cards-grid"></div>
+            </section>
+
+            <!-- Daily Food Menu Wall -->
+            <section class="mt-md">
+              <div class="section-head tight">
+                <span class="hand bold" id="foodLogTitle">🍜 每日干饭手账</span>
+                <span class="text-xs muted" id="foodLogCount">共 0 餐</span>
+              </div>
+              <div id="foodLogGroups" class="ledger-groups"></div>
             </section>
           </div>
         </main>
@@ -534,8 +600,16 @@
 
             <!-- Security & Devices -->
             <section class="sheet-card sk-thin settings-card">
-              <h3 class="hand card-title">🔐 口令保护与设备管理</h3>
+              <h3 class="hand card-title">🔐 口令保护与手机一键直连</h3>
               <p class="text-xs muted mb-sm" id="authStatusHint">加载中...</p>
+              <div class="pair-box ruled-paper sk-thin mb-sm">
+                <div class="hand bold text-sm">📱 手机免输口令 · 一键登录链接</div>
+                <div class="text-xs muted mt-xs">复制下方链接粘贴到安卓 APK 首次绑定框，或用手机浏览器直接打开，网址和登录一步搞定。</div>
+                <div class="row-gap flex-wrap mt-sm">
+                  <button type="button" class="sk-pill pop-sm btn-primary hand" id="genPairLinkBtn">生成并复制手机一键登录链接</button>
+                </div>
+                <input id="pairLinkOutput" type="text" readonly class="sk-thin field-input mono text-xs mt-sm hidden" />
+              </div>
               <div class="form-grid" id="passFormBox">
                 <input id="curPassInput" type="password" class="sk-thin field-input" placeholder="当前口令（首次设置可留空）" />
                 <input id="newPassInput" type="password" class="sk-thin field-input" placeholder="新口令（至少 4 位，留空则关闭保护）" />
@@ -558,9 +632,9 @@
       <svg width="23" height="23"><use href="#n-receipt"/></svg>
       <span>手账</span>
     </button>
-    <button type="button" class="dock-btn" data-view="calendar" aria-label="月历">
-      <svg width="23" height="23"><use href="#n-cal"/></svg>
-      <span>月历</span>
+    <button type="button" class="dock-btn" data-view="food" aria-label="美食">
+      <svg width="23" height="23"><use href="#i-bowl"/></svg>
+      <span>美食</span>
     </button>
     <button type="button" class="dock-add pop" id="mobileAddBtn" aria-label="记一笔">
       <svg width="28" height="28" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
@@ -614,6 +688,19 @@
           <span class="text-xs muted" id="entrySelectedCatName">已选：餐饮</span>
         </div>
         <div id="entryCatGrid" class="entry-cat-grid"></div>
+      </div>
+
+      <!-- Dedicated Food Module Strip: Meal Type + What I Ate + Quick Dish Chips -->
+      <div id="entryFoodPanel" class="entry-food-panel ruled-paper sk-thin">
+        <div class="meal-pill-row" id="entryMealPills">
+          <button type="button" class="meal-pill" data-meal="breakfast">🌅 早餐</button>
+          <button type="button" class="meal-pill" data-meal="lunch">☀️ 午餐</button>
+          <button type="button" class="meal-pill" data-meal="dinner">🌙 晚餐</button>
+          <button type="button" class="meal-pill" data-meal="snack">🍢 加餐</button>
+          <button type="button" class="meal-pill" data-meal="drink">☕ 饮品</button>
+        </div>
+        <input id="entryFoodInput" type="text" class="sk-thin field-input hand mt-xs" placeholder="🍜 吃了什么？（如：加蛋牛肉面、冰美式）" maxlength="120" />
+        <div id="entryQuickDishes" class="quick-dishes-row"></div>
       </div>
 
       <!-- Payment Channel + Note -->

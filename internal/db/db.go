@@ -146,6 +146,8 @@ CREATE TABLE IF NOT EXISTS transactions (
     tx_time TEXT NOT NULL DEFAULT '12:00',
     note TEXT NOT NULL DEFAULT '',
     tags TEXT NOT NULL DEFAULT '',
+    food_items TEXT NOT NULL DEFAULT '',
+    meal_type TEXT NOT NULL DEFAULT '',
     import_source TEXT NOT NULL DEFAULT 'manual',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
@@ -178,7 +180,42 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
     revoked_at TEXT
 );
 `
-	_, err := s.SQL.Exec(schema)
+	if _, err := s.SQL.Exec(schema); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("transactions", "food_items", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("transactions", "meal_type", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Store) ensureColumn(table, column, colDef string) error {
+	rows, err := s.SQL.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull int
+		var dflt sql.NullString
+		var pk int
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = s.SQL.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, colDef))
 	return err
 }
 

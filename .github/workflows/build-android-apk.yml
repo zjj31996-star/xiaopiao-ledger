@@ -32,6 +32,11 @@ jobs:
 
       - name: Install Capacitor dependencies & sync web assets
         working-directory: android-app
+        env:
+          # Safety guardrail: only bake personal URL/password into APK when repository is PRIVATE
+          # so credentials are NEVER exposed in a public repository or public Release.
+          XIAOPIAO_DEFAULT_URL: ${{ github.event.repository.private && secrets.XIAOPIAO_DEFAULT_URL || '' }}
+          XIAOPIAO_DEFAULT_PASS: ${{ github.event.repository.private && secrets.XIAOPIAO_DEFAULT_PASS || '' }}
         run: |
           npm install
           npm run sync:web
@@ -63,7 +68,7 @@ jobs:
           path: XiaoPiao-android.apk
           retention-days: 30
 
-      - name: Publish public direct-download APK to GitHub Release
+      - name: Publish direct-download APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -73,5 +78,5 @@ jobs:
           else
             gh release create "$TAG" XiaoPiao-android.apk \
               --title "小票本 XiaoPiao Ledger (最新版服务端 + 安卓热更新 APK)" \
-              --notes "直接下载 XiaoPiao-android.apk 安装到安卓手机，首次绑定自己的 VPS 地址后永久热更新。"
+              --notes "下载安装 XiaoPiao-android.apk。公开仓库版支持粘贴电脑端「一键登录链接」一步直连；若改为私有仓库并配置 XIAOPIAO_DEFAULT_URL / XIAOPIAO_DEFAULT_PASS Secrets，则装完打开直接自动登录。"
           fi

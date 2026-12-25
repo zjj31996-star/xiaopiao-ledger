@@ -20,7 +20,7 @@ import (
 	"github.com/zjj31996-star/xiaopiao-ledger/internal/db"
 )
 
-const AppVersion = "1.0.1"
+const AppVersion = "1.1.0"
 
 type Server struct {
 	store      *db.Store
@@ -103,6 +103,7 @@ func (s *Server) registerRoutes() {
 
 	// Protected API endpoints
 	s.mux.HandleFunc("GET /api/auth/devices", s.requireAuth(s.handleListDevices))
+	s.mux.HandleFunc("POST /api/auth/issue-device", s.requireAuth(s.handleIssueDevice))
 	s.mux.HandleFunc("DELETE /api/auth/devices/{id}", s.requireAuth(s.handleRevokeDevice))
 	s.mux.HandleFunc("PUT /api/auth/password", s.requireAuth(s.handleSetPassword))
 
@@ -117,6 +118,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/transactions/{id}/restore", s.requireAuth(s.handleRestoreTransaction))
 
 	s.mux.HandleFunc("GET /api/analytics/overview", s.requireAuth(s.handleAnalyticsOverview))
+	s.mux.HandleFunc("GET /api/analytics/food", s.requireAuth(s.handleFoodAnalytics))
 
 	s.mux.HandleFunc("GET /api/categories", s.requireAuth(s.handleListCategories))
 	s.mux.HandleFunc("POST /api/categories", s.requireAuth(s.handleCreateCategory))
@@ -252,6 +254,27 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"devices": devices})
 }
 
+func (s *Server) handleIssueDevice(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		DeviceName string `json:"device_name"`
+	}
+	_ = decodeJSON(w, r, 4<<10, &body)
+	name := strings.TrimSpace(body.DeviceName)
+	if name == "" {
+		name = "手机一键直连"
+	}
+	tok, err := s.auth.IssueToken(name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "签发设备令牌失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"token":       tok,
+		"device_name": name,
+	})
+}
+
 func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r, "id")
 	if err != nil {
@@ -323,6 +346,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	defBudget, _ := s.store.GetBudget("default")
+	quickDishes := s.store.GetQuickDishes(10)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":         AppVersion,
@@ -336,7 +360,18 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, _ *http.Request) {
 		"default_budget":  defBudget,
 		"month_summary":   summary,
 		"today_txs":       todayTxs,
+		"quick_dishes":    quickDishes,
 	})
+}
+
+func (s *Server) handleFoodAnalytics(w http.ResponseWriter, r *http.Request) {
+	ym := r.URL.Query().Get("month")
+	fa, err := s.store.GetFoodAnalytics(ym)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, fa)
 }
 
 func (s *Server) handleMonthSummary(w http.ResponseWriter, r *http.Request) {
@@ -710,12 +745,21 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 	// UTF-8 BOM for Microsoft Excel compatibility on Windows
 	buf.Write([]byte{0xEF, 0xBB, 0xBF})
 	cw := csv.NewWriter(&buf)
-	_ = cw.Write([]string{"日期", "时间", "分类", "金额(元)", "支付方式", "备注", "标签", "来源"})
+	_ = cw.Write([]string{"日期", "时间", "分类", "餐次", "吃了什么", "金额(元)", "支付方式", "备注", "标签", "来源"})
 	for _, t := range txs {
+		mealCN := map[string]string{
+			"breakfast": "早餐",
+			"lunch":     "午餐",
+			"dinner":    "晚餐",
+			"snack":     "加餐夜宵",
+			"drink":     "饮品咖啡",
+		}[t.MealType]
 		_ = cw.Write([]string{
 			t.TxDate,
 			t.TxTime,
 			t.CategoryName,
+			mealCN,
+			t.FoodItems,
 			fmt.Sprintf("%.2f", float64(t.AmountCents)/100.0),
 			t.AccountName,
 			t.Note,

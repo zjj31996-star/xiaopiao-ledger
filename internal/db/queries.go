@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -54,6 +55,8 @@ type Transaction struct {
 	TxTime       string `json:"tx_time"`
 	Note         string `json:"note"`
 	Tags         string `json:"tags"`
+	FoodItems    string `json:"food_items"`
+	MealType     string `json:"meal_type"`
 	ImportSource string `json:"import_source"`
 	CreatedAt    string `json:"created_at"`
 	UpdatedAt    string `json:"updated_at"`
@@ -68,6 +71,8 @@ type CreateTxInput struct {
 	TxTime       string `json:"tx_time"`
 	Note         string `json:"note"`
 	Tags         string `json:"tags"`
+	FoodItems    string `json:"food_items"`
+	MealType     string `json:"meal_type"`
 	ImportSource string `json:"import_source"`
 }
 
@@ -79,6 +84,38 @@ type UpdateTxInput struct {
 	TxTime      *string `json:"tx_time"`
 	Note        *string `json:"note"`
 	Tags        *string `json:"tags"`
+	FoodItems   *string `json:"food_items"`
+	MealType    *string `json:"meal_type"`
+}
+
+type MealStat struct {
+	MealType   string  `json:"meal_type"`
+	Label      string  `json:"label"`
+	TotalCents int64   `json:"total_cents"`
+	Count      int     `json:"count"`
+	Percent    float64 `json:"percent"`
+}
+
+type DishStat struct {
+	Name       string `json:"name"`
+	Count      int    `json:"count"`
+	TotalCents int64  `json:"total_cents"`
+	AvgCents   int64  `json:"avg_cents"`
+	LastDate   string `json:"last_date"`
+}
+
+type FoodAnalytics struct {
+	Month          string        `json:"month"`
+	TotalCents     int64         `json:"total_cents"`
+	Count          int           `json:"count"`
+	MonthAllCents  int64         `json:"month_all_cents"`
+	FoodSharePct   float64       `json:"food_share_pct"`
+	DailyAvgCents  int64         `json:"daily_avg_cents"`
+	AvgPerMeal     int64         `json:"avg_per_meal_cents"`
+	ByMeal         []MealStat    `json:"by_meal"`
+	TopDishes      []DishStat    `json:"top_dishes"`
+	QuickDishes    []string      `json:"quick_dishes"`
+	Transactions   []Transaction `json:"transactions"`
 }
 
 type Budget struct {
@@ -464,6 +501,48 @@ func (s *Store) SetBudget(month string, limitCents, dailyLimitCents int64) (Budg
 	}, nil
 }
 
+func cleanMealType(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "breakfast", "早", "早餐":
+		return "breakfast"
+	case "lunch", "午", "午餐", "午饭":
+		return "lunch"
+	case "dinner", "晚", "晚餐", "晚饭":
+		return "dinner"
+	case "snack", "加餐", "夜宵", "零食", "下午茶":
+		return "snack"
+	case "drink", "饮品", "咖啡", "奶茶":
+		return "drink"
+	default:
+		return ""
+	}
+}
+
+func cleanFoodItems(raw string) string {
+	txt := strings.TrimSpace(raw)
+	if len([]rune(txt)) > 120 {
+		txt = string([]rune(txt)[:120])
+	}
+	return txt
+}
+
+func splitDishNames(raw string) []string {
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '，' || r == '、' || r == '+' || r == '＋' || r == '/' || r == ';' || r == '；'
+	})
+	seen := make(map[string]bool, len(parts))
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	return out
+}
+
 // CreateTransaction inserts a single expense idempotently by client_tx_id.
 func (s *Store) CreateTransaction(in CreateTxInput) (Transaction, bool, error) {
 	if in.AmountCents <= 0 || in.AmountCents > 9999999999 {
@@ -501,6 +580,8 @@ func (s *Store) CreateTransaction(in CreateTxInput) (Transaction, bool, error) {
 	}
 	note := strings.TrimSpace(in.Note)
 	tags := cleanTags(in.Tags)
+	foodItems := cleanFoodItems(in.FoodItems)
+	mealType := cleanMealType(in.MealType)
 	now := NowISO()
 
 	// Check existing idempotent entry first
@@ -515,9 +596,9 @@ func (s *Store) CreateTransaction(in CreateTxInput) (Transaction, bool, error) {
 	}
 
 	res, err := s.SQL.Exec(
-		`INSERT INTO transactions(client_tx_id, tx_type, amount_cents, category_id, account_id, tx_date, tx_time, note, tags, import_source, created_at, updated_at)
-		 VALUES(?, 'expense', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		clientID, in.AmountCents, in.CategoryID, in.AccountID, in.TxDate, in.TxTime, note, tags, source, now, now,
+		`INSERT INTO transactions(client_tx_id, tx_type, amount_cents, category_id, account_id, tx_date, tx_time, note, tags, food_items, meal_type, import_source, created_at, updated_at)
+		 VALUES(?, 'expense', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		clientID, in.AmountCents, in.CategoryID, in.AccountID, in.TxDate, in.TxTime, note, tags, foodItems, mealType, source, now, now,
 	)
 	if err != nil {
 		return Transaction{}, false, err
@@ -536,7 +617,7 @@ func (s *Store) GetTransactionByID(id int64) (Transaction, error) {
 SELECT t.id, t.client_tx_id, t.tx_type, t.amount_cents,
        t.category_id, c.name, c.icon_key, c.color_hex,
        t.account_id, a.name, a.icon_key,
-       t.tx_date, t.tx_time, t.note, t.tags, t.import_source, t.created_at, t.updated_at
+       t.tx_date, t.tx_time, t.note, t.tags, t.food_items, t.meal_type, t.import_source, t.created_at, t.updated_at
 FROM transactions t
 JOIN categories c ON c.id = t.category_id
 JOIN accounts a ON a.id = t.account_id
@@ -544,7 +625,7 @@ WHERE t.id = ?`, id).Scan(
 		&t.ID, &t.ClientTxID, &t.TxType, &t.AmountCents,
 		&t.CategoryID, &t.CategoryName, &t.CategoryIcon, &t.CategoryHex,
 		&t.AccountID, &t.AccountName, &t.AccountIcon,
-		&t.TxDate, &t.TxTime, &t.Note, &t.Tags, &t.ImportSource, &t.CreatedAt, &t.UpdatedAt,
+		&t.TxDate, &t.TxTime, &t.Note, &t.Tags, &t.FoodItems, &t.MealType, &t.ImportSource, &t.CreatedAt, &t.UpdatedAt,
 	)
 	return t, err
 }
@@ -581,11 +662,17 @@ func (s *Store) UpdateTransaction(id int64, in UpdateTxInput) (Transaction, erro
 	if in.Tags != nil {
 		cur.Tags = cleanTags(*in.Tags)
 	}
+	if in.FoodItems != nil {
+		cur.FoodItems = cleanFoodItems(*in.FoodItems)
+	}
+	if in.MealType != nil {
+		cur.MealType = cleanMealType(*in.MealType)
+	}
 	now := NowISO()
 	_, err = s.SQL.Exec(
-		`UPDATE transactions SET amount_cents = ?, category_id = ?, account_id = ?, tx_date = ?, tx_time = ?, note = ?, tags = ?, updated_at = ?
+		`UPDATE transactions SET amount_cents = ?, category_id = ?, account_id = ?, tx_date = ?, tx_time = ?, note = ?, tags = ?, food_items = ?, meal_type = ?, updated_at = ?
 		 WHERE id = ? AND deleted_at IS NULL`,
-		cur.AmountCents, cur.CategoryID, cur.AccountID, cur.TxDate, cur.TxTime, cur.Note, cur.Tags, now, id,
+		cur.AmountCents, cur.CategoryID, cur.AccountID, cur.TxDate, cur.TxTime, cur.Note, cur.Tags, cur.FoodItems, cur.MealType, now, id,
 	)
 	if err != nil {
 		return Transaction{}, err
@@ -656,8 +743,8 @@ func (s *Store) ListTransactions(f TxFilter) ([]Transaction, error) {
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		like := "%" + q + "%"
-		where = append(where, "(t.note LIKE ? OR t.tags LIKE ? OR c.name LIKE ? OR a.name LIKE ?)")
-		args = append(args, like, like, like, like)
+		where = append(where, "(t.note LIKE ? OR t.food_items LIKE ? OR t.tags LIKE ? OR c.name LIKE ? OR a.name LIKE ?)")
+		args = append(args, like, like, like, like, like)
 	}
 
 	limit := f.Limit
@@ -673,7 +760,7 @@ func (s *Store) ListTransactions(f TxFilter) ([]Transaction, error) {
 SELECT t.id, t.client_tx_id, t.tx_type, t.amount_cents,
        t.category_id, c.name, c.icon_key, c.color_hex,
        t.account_id, a.name, a.icon_key,
-       t.tx_date, t.tx_time, t.note, t.tags, t.import_source, t.created_at, t.updated_at
+       t.tx_date, t.tx_time, t.note, t.tags, t.food_items, t.meal_type, t.import_source, t.created_at, t.updated_at
 FROM transactions t
 JOIN categories c ON c.id = t.category_id
 JOIN accounts a ON a.id = t.account_id
@@ -695,7 +782,7 @@ LIMIT ? OFFSET ?`, strings.Join(where, " AND "))
 			&t.ID, &t.ClientTxID, &t.TxType, &t.AmountCents,
 			&t.CategoryID, &t.CategoryName, &t.CategoryIcon, &t.CategoryHex,
 			&t.AccountID, &t.AccountName, &t.AccountIcon,
-			&t.TxDate, &t.TxTime, &t.Note, &t.Tags, &t.ImportSource, &t.CreatedAt, &t.UpdatedAt,
+			&t.TxDate, &t.TxTime, &t.Note, &t.Tags, &t.FoodItems, &t.MealType, &t.ImportSource, &t.CreatedAt, &t.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -997,7 +1084,7 @@ ORDER BY tot DESC`, year+"-%")
 SELECT t.id, t.client_tx_id, t.tx_type, t.amount_cents,
        t.category_id, c.name, c.icon_key, c.color_hex,
        t.account_id, a.name, a.icon_key,
-       t.tx_date, t.tx_time, t.note, t.tags, t.import_source, t.created_at, t.updated_at
+       t.tx_date, t.tx_time, t.note, t.tags, t.food_items, t.meal_type, t.import_source, t.created_at, t.updated_at
 FROM transactions t
 JOIN categories c ON c.id = t.category_id
 JOIN accounts a ON a.id = t.account_id
@@ -1014,7 +1101,7 @@ LIMIT 10`, year+"-%")
 			&t.ID, &t.ClientTxID, &t.TxType, &t.AmountCents,
 			&t.CategoryID, &t.CategoryName, &t.CategoryIcon, &t.CategoryHex,
 			&t.AccountID, &t.AccountName, &t.AccountIcon,
-			&t.TxDate, &t.TxTime, &t.Note, &t.Tags, &t.ImportSource, &t.CreatedAt, &t.UpdatedAt,
+			&t.TxDate, &t.TxTime, &t.Note, &t.Tags, &t.FoodItems, &t.MealType, &t.ImportSource, &t.CreatedAt, &t.UpdatedAt,
 		); err != nil {
 			topRows.Close()
 			return YearAnalytics{}, err
@@ -1039,6 +1126,254 @@ LIMIT 10`, year+"-%")
 	}, nil
 }
 
+func mealLabelCN(mt string) string {
+	switch mt {
+	case "breakfast":
+		return "早餐"
+	case "lunch":
+		return "午餐"
+	case "dinner":
+		return "晚餐"
+	case "snack":
+		return "加餐夜宵"
+	case "drink":
+		return "饮品咖啡"
+	default:
+		return "其他美食"
+	}
+}
+
+func (s *Store) GetFoodAnalytics(ym string) (FoodAnalytics, error) {
+	if ym == "" {
+		ym = CurrentMonthCN()
+	}
+	if !ValidateMonth(ym) {
+		return FoodAnalytics{}, errors.New("月份格式须为 YYYY-MM")
+	}
+	dim, _, err := daysInMonth(ym)
+	if err != nil {
+		return FoodAnalytics{}, err
+	}
+
+	var monthAllCents int64
+	_ = s.SQL.QueryRow(
+		`SELECT COALESCE(SUM(amount_cents), 0) FROM transactions WHERE deleted_at IS NULL AND tx_type = 'expense' AND tx_date LIKE ?`,
+		ym+"-%",
+	).Scan(&monthAllCents)
+
+	rows, err := s.SQL.Query(`
+SELECT t.id, t.client_tx_id, t.tx_type, t.amount_cents,
+       t.category_id, c.name, c.icon_key, c.color_hex,
+       t.account_id, a.name, a.icon_key,
+       t.tx_date, t.tx_time, t.note, t.tags, t.food_items, t.meal_type, t.import_source, t.created_at, t.updated_at
+FROM transactions t
+JOIN categories c ON c.id = t.category_id
+JOIN accounts a ON a.id = t.account_id
+WHERE t.deleted_at IS NULL AND t.tx_type = 'expense' AND t.tx_date LIKE ?
+  AND (
+    t.food_items != '' OR t.meal_type != ''
+    OR c.icon_key IN ('i-bowl', 'i-cup')
+    OR c.name LIKE '%餐%' OR c.name LIKE '%食%' OR c.name LIKE '%饮%' OR c.name LIKE '%饭%' OR c.name LIKE '%果%' OR c.name LIKE '%零食%' OR c.name LIKE '%外卖%'
+  )
+ORDER BY t.tx_date DESC, t.tx_time DESC, t.id DESC`, ym+"-%")
+	if err != nil {
+		return FoodAnalytics{}, err
+	}
+	defer rows.Close()
+
+	txs := make([]Transaction, 0)
+	var foodTotal int64
+	mealBuckets := map[string]*MealStat{
+		"breakfast": {MealType: "breakfast", Label: "早餐"},
+		"lunch":     {MealType: "lunch", Label: "午餐"},
+		"dinner":    {MealType: "dinner", Label: "晚餐"},
+		"snack":     {MealType: "snack", Label: "加餐夜宵"},
+		"drink":     {MealType: "drink", Label: "饮品咖啡"},
+		"other":     {MealType: "other", Label: "未分餐次"},
+	}
+	dishMap := make(map[string]*DishStat)
+
+	for rows.Next() {
+		var t Transaction
+		if err := rows.Scan(
+			&t.ID, &t.ClientTxID, &t.TxType, &t.AmountCents,
+			&t.CategoryID, &t.CategoryName, &t.CategoryIcon, &t.CategoryHex,
+			&t.AccountID, &t.AccountName, &t.AccountIcon,
+			&t.TxDate, &t.TxTime, &t.Note, &t.Tags, &t.FoodItems, &t.MealType, &t.ImportSource, &t.CreatedAt, &t.UpdatedAt,
+		); err != nil {
+			return FoodAnalytics{}, err
+		}
+		txs = append(txs, t)
+		foodTotal += t.AmountCents
+
+		mk := t.MealType
+		if mk == "" {
+			if t.CategoryIcon == "i-cup" || strings.Contains(t.CategoryName, "饮") {
+				mk = "drink"
+			} else {
+				mk = "other"
+			}
+		}
+		if b, ok := mealBuckets[mk]; ok {
+			b.TotalCents += t.AmountCents
+			b.Count++
+		}
+
+		// Aggregate individual dish names (fall back to note if food_items empty)
+		dishSource := strings.TrimSpace(t.FoodItems)
+		if dishSource == "" {
+			dishSource = strings.TrimSpace(t.Note)
+		}
+		if dishSource != "" {
+			names := splitDishNames(dishSource)
+			shareCents := t.AmountCents
+			if len(names) > 1 {
+				shareCents = t.AmountCents / int64(len(names))
+			}
+			for _, name := range names {
+				ds, ok := dishMap[name]
+				if !ok {
+					ds = &DishStat{Name: name, LastDate: t.TxDate}
+					dishMap[name] = ds
+				}
+				ds.Count++
+				ds.TotalCents += shareCents
+				if t.TxDate > ds.LastDate {
+					ds.LastDate = t.TxDate
+				}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return FoodAnalytics{}, err
+	}
+
+	mealOrder := []string{"breakfast", "lunch", "dinner", "snack", "drink", "other"}
+	byMeal := make([]MealStat, 0, len(mealOrder))
+	for _, k := range mealOrder {
+		b := mealBuckets[k]
+		if k == "other" && b.Count == 0 {
+			continue
+		}
+		if foodTotal > 0 {
+			b.Percent = float64(b.TotalCents) * 100.0 / float64(foodTotal)
+		}
+		byMeal = append(byMeal, *b)
+	}
+
+	topDishes := make([]DishStat, 0, len(dishMap))
+	for _, ds := range dishMap {
+		if ds.Count > 0 {
+			ds.AvgCents = ds.TotalCents / int64(ds.Count)
+		}
+		topDishes = append(topDishes, *ds)
+	}
+	sort.Slice(topDishes, func(i, j int) bool {
+		if topDishes[i].Count != topDishes[j].Count {
+			return topDishes[i].Count > topDishes[j].Count
+		}
+		return topDishes[i].TotalCents > topDishes[j].TotalCents
+	})
+	if len(topDishes) > 16 {
+		topDishes = topDishes[:16]
+	}
+
+	// Build smart quick-pick dishes from recent history + sensible defaults
+	quickDishes := s.GetQuickDishes(12)
+
+	curYM := CurrentMonthCN()
+	elapsedDays := dim
+	if ym == curYM {
+		elapsedDays = time.Now().In(CNLoc).Day()
+		if elapsedDays < 1 {
+			elapsedDays = 1
+		}
+	} else if ym > curYM {
+		elapsedDays = 0
+	}
+
+	var dailyAvg, avgPerMeal int64
+	if elapsedDays > 0 {
+		dailyAvg = foodTotal / int64(elapsedDays)
+	}
+	if len(txs) > 0 {
+		avgPerMeal = foodTotal / int64(len(txs))
+	}
+	var sharePct float64
+	if monthAllCents > 0 {
+		sharePct = float64(foodTotal) * 100.0 / float64(monthAllCents)
+	}
+
+	return FoodAnalytics{
+		Month:         ym,
+		TotalCents:    foodTotal,
+		Count:         len(txs),
+		MonthAllCents: monthAllCents,
+		FoodSharePct:  sharePct,
+		DailyAvgCents: dailyAvg,
+		AvgPerMeal:    avgPerMeal,
+		ByMeal:        byMeal,
+		TopDishes:     topDishes,
+		QuickDishes:   quickDishes,
+		Transactions:  txs,
+	}, nil
+}
+
+// GetQuickDishes returns most frequently eaten historical dishes padded with friendly defaults.
+func (s *Store) GetQuickDishes(limit int) []string {
+	if limit <= 0 {
+		limit = 10
+	}
+	counts := make(map[string]int)
+	rows, err := s.SQL.Query(`SELECT food_items FROM transactions WHERE deleted_at IS NULL AND food_items != '' ORDER BY id DESC LIMIT 300`)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var fi string
+			if err := rows.Scan(&fi); err == nil {
+				for _, name := range splitDishNames(fi) {
+					counts[name]++
+				}
+			}
+		}
+	}
+	type pair struct {
+		name string
+		n    int
+	}
+	var pairs []pair
+	for k, v := range counts {
+		pairs = append(pairs, pair{name: k, n: v})
+	}
+	sort.Slice(pairs, func(i, j int) bool {
+		if pairs[i].n != pairs[j].n {
+			return pairs[i].n > pairs[j].n
+		}
+		return pairs[i].name < pairs[j].name
+	})
+
+	out := make([]string, 0, limit)
+	seen := make(map[string]bool)
+	for _, p := range pairs {
+		if len(out) >= limit {
+			break
+		}
+		out = append(out, p.name)
+		seen[p.name] = true
+	}
+	defaults := []string{"牛肉面", "拿铁", "盖浇饭", "麻辣烫", "早餐豆浆包子", "奶茶", "水果", "轻食沙拉", "烧烤", "小零食"}
+	for _, d := range defaults {
+		if len(out) >= limit {
+			break
+		}
+		if !seen[d] {
+			out = append(out, d)
+			seen[d] = true
+		}
+	}
+	return out
+}
+
 func (s *Store) ExportJSON() (ExportBundle, error) {
 	cats, err := s.ListCategories(true)
 	if err != nil {
@@ -1061,7 +1396,7 @@ func (s *Store) ExportJSON() (ExportBundle, error) {
 		return ExportBundle{}, err
 	}
 	return ExportBundle{
-		Version:      "1.0.0",
+		Version:      "1.1.0",
 		ExportedAt:   NowISO(),
 		Categories:   cats,
 		Accounts:     accs,
@@ -1140,6 +1475,8 @@ func (s *Store) ImportJSON(bundle ExportBundle) (imported int, skipped int, err 
 			TxTime:       t.TxTime,
 			Note:         t.Note,
 			Tags:         t.Tags,
+			FoodItems:    t.FoodItems,
+			MealType:     t.MealType,
 			ImportSource: src,
 		})
 		if err != nil {

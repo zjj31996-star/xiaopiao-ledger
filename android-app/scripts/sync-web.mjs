@@ -11,10 +11,10 @@ fs.mkdirSync(dstDir, { recursive: true });
 
 fs.copyFileSync(path.join(srcDir, "icon.svg"), path.join(dstDir, "icon.svg"));
 
-// Permanent Auto-Updating WebView Launcher Shell:
-// User enters their private VPS HTTPS URL once -> saved in localStorage
-// -> loads the live latest hand-drawn journal UI directly inside Android WebView
-// (zero private domain leaked in public GitHub, zero future APK reinstalls needed).
+// Optional build-time defaults (ONLY inject in private repos or local personal builds, NEVER commit secrets):
+const defaultUrl = (process.env.XIAOPIAO_DEFAULT_URL || "").trim().replace(/\/+$/, "");
+const defaultPass = (process.env.XIAOPIAO_DEFAULT_PASS || "").trim();
+
 const launcherHtml = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -33,7 +33,7 @@ const launcherHtml = `<!DOCTYPE html>
       font-family: "PingFang SC", "HarmonyOS Sans SC", "MiSans", sans-serif;
     }
     .card {
-      position: relative; width: 100%; max-width: 380px;
+      position: relative; width: 100%; max-width: 390px;
       background: #fffaf0;
       border: 2px solid #3b2b20;
       border-radius: 16px 6px 14px 7px / 7px 14px 6px 16px;
@@ -49,12 +49,12 @@ const launcherHtml = `<!DOCTYPE html>
     }
     img { width: 68px; height: 68px; border-radius: 16px; margin-bottom: 12px; }
     h1 { margin: 0 0 6px; font-size: 22px; font-family: "Kaiti SC", "STKaiti", serif; }
-    p { margin: 0 0 18px; font-size: 13px; color: #6b5443; line-height: 1.55; }
+    p { margin: 0 0 16px; font-size: 13px; color: #6b5443; line-height: 1.55; }
     input {
       width: 100%; padding: 12px 14px;
       border: 1.8px solid #3b2b20;
       border-radius: 12px 5px 11px 6px / 6px 11px 5px 12px;
-      background: #eedcb9; color: #3b2b20; font-size: 14px; outline: none; margin-bottom: 12px;
+      background: #eedcb9; color: #3b2b20; font-size: 14px; outline: none; margin-bottom: 10px;
     }
     input:focus { border-color: #d86c47; }
     button {
@@ -77,48 +77,103 @@ const launcherHtml = `<!DOCTYPE html>
     <img src="./icon.svg" alt="小票本" />
     <h1>小票本</h1>
     <p id="loadStatus">正在打开你的手账本...</p>
-    <button class="ghost" onclick="showSetup()">修改服务器地址</button>
+    <button class="ghost" onclick="showSetup()">修改服务器设置</button>
   </div>
 
   <div id="setupBox" class="card hidden">
     <div class="tape"></div>
     <img src="./icon.svg" alt="小票本" />
-    <h1>绑定你的手账服务器</h1>
-    <p>只需填写一次你的 VPS 地址。绑定后每次打开自动加载最新版手账界面，无需重装 APK。</p>
-    <input id="urlInput" type="url" placeholder="https://pay.你的域名.com" />
-    <button id="btnGo" onclick="connectAndSave()">连接并打开手账本</button>
+    <h1>一步直连手账本</h1>
+    <p>粘贴电脑端「手机一键登录链接」，或直接填服务器地址 + 口令（只需填一次，以后打开直接进）。</p>
+    <input id="urlInput" type="url" placeholder="服务器地址 或 一键登录链接（含 #autologin=）" />
+    <input id="passInput" type="password" placeholder="手账口令（粘贴一键链接或未设口令可留空）" />
+    <button id="btnGo" onclick="connectAndSave()">连接并直接进入手账</button>
     <div id="errMsg" class="msg"></div>
   </div>
 
   <script>
-    const KEY = "xp_live_server_url";
+    const KEY_URL = "xp_live_server_url";
+    const KEY_PAIRED = "xp_live_paired_once";
+    const BUILTIN_URL = ${JSON.stringify(defaultUrl)};
+    const BUILTIN_PASS = ${JSON.stringify(defaultPass)};
 
-    function normalizeUrl(raw) {
-      let u = (raw || "").trim().replace(/\\/+$/, "");
-      if (u && !/^https?:\\/\\//i.test(u)) u = "https://" + u;
-      return u;
+    function parseInput(raw) {
+      let txt = (raw || "").trim();
+      if (!txt) return { baseUrl: "", token: "" };
+      if (!/^https?:\\/\\//i.test(txt)) txt = "https://" + txt;
+      let token = "";
+      const hashIdx = txt.indexOf("#");
+      if (hashIdx >= 0) {
+        const hash = txt.slice(hashIdx + 1);
+        const m = hash.match(/autologin=([^&]+)/i);
+        if (m) {
+          try { token = decodeURIComponent(m[1]).trim(); } catch {}
+        }
+        txt = txt.slice(0, hashIdx);
+      }
+      txt = txt.replace(/\\/+$/, "");
+      return { baseUrl: txt, token };
     }
 
     function showSetup(err) {
       document.getElementById("loadingBox").classList.add("hidden");
       document.getElementById("setupBox").classList.remove("hidden");
-      document.getElementById("urlInput").value = localStorage.getItem(KEY) || "";
+      document.getElementById("urlInput").value = localStorage.getItem(KEY_URL) || BUILTIN_URL || "";
       document.getElementById("errMsg").textContent = err || "";
+      document.getElementById("btnGo").disabled = false;
     }
 
-    async function launch(url) {
+    async function loginAndRedirect(baseUrl, password, existingToken) {
       document.getElementById("setupBox").classList.add("hidden");
       document.getElementById("loadingBox").classList.remove("hidden");
-      document.getElementById("loadStatus").textContent = "正在连接最新手账界面...";
-      window.location.replace(url + "/");
+      document.getElementById("loadStatus").textContent = "正在连接并自动登录...";
+
+      if (existingToken) {
+        localStorage.setItem(KEY_URL, baseUrl);
+        localStorage.setItem(KEY_PAIRED, "1");
+        window.location.replace(baseUrl + "/#autologin=" + encodeURIComponent(existingToken));
+        return;
+      }
+
+      if (password) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 8000);
+          const resp = await fetch(baseUrl + "/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password, device_name: "小票本 Android" }),
+            signal: ctrl.signal
+          });
+          clearTimeout(t);
+          if (!resp.ok) {
+            const errData = await resp.json().catch(() => ({}));
+            throw new Error(errData.error || ("登录失败 HTTP " + resp.status));
+          }
+          const data = await resp.json();
+          localStorage.setItem(KEY_URL, baseUrl);
+          localStorage.setItem(KEY_PAIRED, "1");
+          if (data.token) {
+            window.location.replace(baseUrl + "/#autologin=" + encodeURIComponent(data.token));
+            return;
+          }
+        } catch (e) {
+          showSetup("自动登录失败：" + (e.message || e));
+          return;
+        }
+      }
+
+      localStorage.setItem(KEY_URL, baseUrl);
+      window.location.replace(baseUrl + "/");
     }
 
     async function connectAndSave() {
       const btn = document.getElementById("btnGo");
       const errEl = document.getElementById("errMsg");
-      const url = normalizeUrl(document.getElementById("urlInput").value);
-      if (!url) {
-        errEl.textContent = "请先填写服务器地址";
+      const parsed = parseInput(document.getElementById("urlInput").value);
+      const pass = (document.getElementById("passInput").value || "").trim();
+      if (!parsed.baseUrl) {
+        errEl.textContent = "请填写服务器地址或粘贴一键登录链接";
         return;
       }
       btn.disabled = true;
@@ -126,27 +181,38 @@ const launcherHtml = `<!DOCTYPE html>
       try {
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), 8000);
-        const resp = await fetch(url + "/api/health", { signal: ctrl.signal });
+        const resp = await fetch(parsed.baseUrl + "/api/health", { signal: ctrl.signal });
         clearTimeout(t);
         if (!resp.ok) throw new Error("HTTP " + resp.status);
-        localStorage.setItem(KEY, url);
-        launch(url);
+        await loginAndRedirect(parsed.baseUrl, pass, parsed.token);
       } catch (e) {
         btn.disabled = false;
         errEl.textContent = "连接失败（请确认地址、HTTPS 证书或网络）：" + (e.message || e);
       }
     }
 
-    const saved = localStorage.getItem(KEY);
-    if (saved) {
-      launch(saved);
-    } else {
+    (function boot() {
+      const savedUrl = localStorage.getItem(KEY_URL);
+      const alreadyPaired = localStorage.getItem(KEY_PAIRED) === "1";
+      if (savedUrl) {
+        if (!alreadyPaired && BUILTIN_PASS && savedUrl === BUILTIN_URL) {
+          loginAndRedirect(savedUrl, BUILTIN_PASS, "");
+        } else {
+          document.getElementById("loadingBox").classList.remove("hidden");
+          window.location.replace(savedUrl + "/");
+        }
+        return;
+      }
+      if (BUILTIN_URL) {
+        loginAndRedirect(BUILTIN_URL, BUILTIN_PASS, "");
+        return;
+      }
       showSetup();
-    }
+    })();
   </script>
 </body>
 </html>
 `;
 
 fs.writeFileSync(path.join(dstDir, "index.html"), launcherHtml, "utf8");
-console.log("Synced Android launcher shell to", dstDir);
+console.log("Synced Android launcher shell to", dstDir, defaultUrl ? "(with built-in direct-login target)" : "(generic public shell)");

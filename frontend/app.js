@@ -7,6 +7,14 @@
 
   const WEEKDAYS_SHORT = ["日", "一", "二", "三", "四", "五", "六"];
   const WEEKDAYS_FULL = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  const MEAL_META = {
+    breakfast: { label: "早餐", emoji: "🌅" },
+    lunch: { label: "午餐", emoji: "☀️" },
+    dinner: { label: "晚餐", emoji: "🌙" },
+    snack: { label: "加餐夜宵", emoji: "🍢" },
+    drink: { label: "饮品咖啡", emoji: "☕" },
+    other: { label: "未分餐次", emoji: "🍽" },
+  };
 
   const state = {
     view: "journal",
@@ -22,6 +30,11 @@
     defaultBudget: { limit_cents: 300000, daily_limit_cents: 0 },
     monthSummary: null,
     dayTxs: [],
+    quickDishes: [],
+    // Food module state
+    foodData: null,
+    foodMealFilter: "",
+    foodDishFilter: "",
     // Desktop inline quick-add
     inlineCatId: 0,
     // Modal quick-add / edit
@@ -29,6 +42,7 @@
     modalExpr: "",
     modalCatId: 0,
     modalAccId: 0,
+    modalMealType: "",
     modalTags: new Set(),
     // Ledger
     ledgerMonthScope: "month",
@@ -315,16 +329,44 @@
           tx_time: q.tx_time || "12:00",
           note: q.note || "",
           tags: q.tags || "",
+          food_items: q.food_items || "",
+          meal_type: q.meal_type || "",
           _pending: true,
         };
       });
     return [...queued.reverse(), ...serverList];
   }
 
+  function isFoodCategory(cat) {
+    if (!cat) return false;
+    if (cat.icon_key === "i-bowl" || cat.icon_key === "i-cup") return true;
+    return /[餐食饮饭果零食外卖咖啡奶茶]/.test(cat.name || "");
+  }
+
+  function guessMealType(cat, timeStr) {
+    if (cat && (cat.icon_key === "i-cup" || /饮品|咖啡|奶茶/.test(cat.name || ""))) {
+      return "drink";
+    }
+    const hour = Number((timeStr || nowTimeStr()).split(":")[0] || 12);
+    if (hour >= 5 && hour < 10) return "breakfast";
+    if (hour >= 10 && hour < 14) return "lunch";
+    if (hour >= 14 && hour < 17) return "snack";
+    if (hour >= 17 && hour < 21) return "dinner";
+    return "snack";
+  }
+
   function txRowHTML(tx, idx, totalLen, isNew = false) {
-    const title = tx.note ? tx.note : tx.category_name;
+    const foodText = (tx.food_items || "").trim();
+    const noteText = (tx.note || "").trim();
+    const title = foodText || noteText || tx.category_name;
+    const mealInfo = tx.meal_type && MEAL_META[tx.meal_type] ? MEAL_META[tx.meal_type] : null;
+    const mealBadge = mealInfo ? `<span class="meal-tag hand">${mealInfo.emoji} ${mealInfo.label}</span>` : "";
+
     const subParts = [esc(tx.account_name), esc(tx.tx_time)];
-    if (tx.note) subParts.unshift(esc(tx.category_name));
+    if (foodText || noteText) subParts.unshift(esc(tx.category_name));
+    if (foodText && noteText && noteText !== foodText) {
+      subParts.push(esc(noteText));
+    }
     const tagsHtml = tx.tags
       ? tx.tags
           .split(",")
@@ -338,7 +380,7 @@
       <button type="button" class="tx-row${isNew ? " new-print" : ""}" ${dataAttr}>
         ${stickerHTML(tx.category_icon, tx.category_hex)}
         <div class="tx-main">
-          <div class="tx-title">${esc(title)}</div>
+          <div class="tx-title">${mealBadge}${esc(title)}</div>
           <div class="tx-sub mono">${subParts.join(" · ")} ${tagsHtml} ${pendingBadge}</div>
         </div>
         <div class="tx-amt num">${fmtYuan(tx.amount_cents)}</div>
@@ -346,9 +388,27 @@
       ${idx < totalLen - 1 ? '<div class="p-dash"></div>' : ""}`;
   }
 
-  /* ===================== Bootstrap & Data Refresh ===================== */
+  /* ===================== Auto-Login Hash Handoff & Bootstrap ===================== */
+
+  function consumeAutoLoginHash() {
+    const hash = window.location.hash || "";
+    const m = hash.match(/autologin=([^&]+)/i);
+    if (!m) return false;
+    try {
+      const tok = decodeURIComponent(m[1]).trim();
+      if (tok) {
+        setToken(tok);
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+        return true;
+      }
+    } catch {}
+    return false;
+  }
 
   async function initApp() {
+    const justAutoLogged = consumeAutoLoginHash();
     renderBinderCoils();
     bindEvents();
     registerSW();
@@ -371,6 +431,9 @@
       }
       await loadBootstrap();
       await flushOfflineQueue(true);
+      if (justAutoLogged) {
+        showToast("已自动登录手账本 ✓");
+      }
     } catch (err) {
       if (err.message !== "UNAUTHORIZED") {
         renderSyncBadge();
@@ -398,6 +461,7 @@
     state.accounts = data.accounts || [];
     state.settings = data.settings || {};
     state.defaultBudget = data.default_budget || { limit_cents: 300000, daily_limit_cents: 0 };
+    state.quickDishes = data.quick_dishes || ["牛肉面", "拿铁", "盖浇饭", "麻辣烫", "奶茶", "水果"];
     state.authRequired = !!data.auth_required;
     state.envPassLocked = !!data.env_pass_locked;
 
@@ -439,6 +503,7 @@
     } catch {}
     renderMonthHeader();
     renderJournal();
+    if (state.view === "food") loadFoodView();
     if (state.view === "calendar") renderCalendarView();
     if (state.view === "ledger") loadLedgerView();
     if (state.view === "stats") loadStatsView();
@@ -764,6 +829,12 @@
       });
     }
 
+    const inlineCat = getCategory(state.inlineCatId);
+    const foodRow = $("inlineFoodRow");
+    if (foodRow) {
+      foodRow.classList.toggle("hidden", !isFoodCategory(inlineCat));
+    }
+
     const accSel = $("inlineAccountSelect");
     if (accSel) {
       const prev = accSel.value || String(state.settings.default_account || state.accounts[0]?.id || 1);
@@ -782,24 +853,35 @@
       $("inlineAmountInput").focus();
       return;
     }
+    const cat = getCategory(state.inlineCatId || state.categories[0]?.id || 1);
+    const isFood = isFoodCategory(cat);
+    const nowT = nowTimeStr();
+    const rawMeal = $("inlineMealSelect")?.value || "";
+    const foodItems = isFood ? ($("inlineFoodInput")?.value.trim() || "") : "";
+    const mealType = isFood ? (rawMeal || guessMealType(cat, nowT)) : "";
+
     const payload = {
       client_tx_id: genClientTxId(),
       amount_cents: cents,
-      category_id: state.inlineCatId || state.categories[0]?.id || 1,
+      category_id: cat.id,
       account_id: Number($("inlineAccountSelect").value) || state.accounts[0]?.id || 1,
       tx_date: $("inlineDateInput").value || state.selectedDate || state.today,
-      tx_time: nowTimeStr(),
+      tx_time: nowT,
       note: $("inlineNoteInput").value.trim(),
       tags: "",
+      food_items: foodItems,
+      meal_type: mealType,
     };
     $("inlineAmountInput").value = "";
     $("inlineNoteInput").value = "";
+    if ($("inlineFoodInput")) $("inlineFoodInput").value = "";
+    if ($("inlineMealSelect")) $("inlineMealSelect").value = "";
     await saveExpensePayload(payload);
   }
 
   /* ===================== 3-Second Modal & Keypad ===================== */
 
-  function openEntryModal(txToEdit) {
+  function openEntryModal(txToEdit, opts = {}) {
     state.editTxId = txToEdit ? txToEdit.id : null;
     state.modalTags = new Set();
 
@@ -810,21 +892,32 @@
       state.modalExpr = (txToEdit.amount_cents / 100).toFixed(2).replace(/\.00$/, "");
       state.modalCatId = txToEdit.category_id;
       state.modalAccId = txToEdit.account_id;
+      state.modalMealType = txToEdit.meal_type || "";
       $("entryDateInput").value = txToEdit.tx_date;
       $("entryTimeInput").value = txToEdit.tx_time || nowTimeStr();
       $("entryNoteInput").value = txToEdit.note || "";
+      $("entryFoodInput").value = txToEdit.food_items || "";
       if (txToEdit.tags) txToEdit.tags.split(",").filter(Boolean).forEach((t) => state.modalTags.add(t));
     } else {
-      $("entryModalTitle").textContent = "记一笔花费";
+      $("entryModalTitle").textContent = opts.foodMode ? "🍜 记一顿饭" : "记一笔花费";
       $("entryDeleteBtn").classList.add("hidden");
       $("entrySaveBtn").textContent = "啪！记下 ✓";
       state.modalExpr = "";
-      if (!state.modalCatId && state.categories.length) state.modalCatId = state.categories[0].id;
+      if (opts.foodMode) {
+        const foodCat = state.categories.find((c) => isFoodCategory(c)) || state.categories[0];
+        if (foodCat) state.modalCatId = foodCat.id;
+      } else if (!state.modalCatId && state.categories.length) {
+        state.modalCatId = state.categories[0].id;
+      }
       const defAcc = Number(state.settings.default_account || state.accounts[0]?.id || 1);
       state.modalAccId = state.accounts.some((a) => a.id === defAcc) ? defAcc : (state.accounts[0]?.id || 1);
+      const nowT = nowTimeStr();
       $("entryDateInput").value = state.selectedDate || state.today;
-      $("entryTimeInput").value = nowTimeStr();
+      $("entryTimeInput").value = nowT;
       $("entryNoteInput").value = "";
+      $("entryFoodInput").value = opts.prefillDish || "";
+      const selCat = getCategory(state.modalCatId);
+      state.modalMealType = isFoodCategory(selCat) ? (opts.mealType || guessMealType(selCat, nowT)) : "";
     }
 
     renderModalState();
@@ -859,9 +952,45 @@
     grid.querySelectorAll(".cat-pick-btn").forEach((b) => {
       b.addEventListener("click", () => {
         state.modalCatId = Number(b.dataset.catId);
+        const c = getCategory(state.modalCatId);
+        if (isFoodCategory(c) && !state.modalMealType) {
+          state.modalMealType = guessMealType(c, $("entryTimeInput").value);
+        }
         renderModalState();
       });
     });
+
+    // Food module panel visibility & state
+    const showFood = isFoodCategory(selCat) || Boolean($("entryFoodInput").value.trim()) || Boolean(state.modalMealType);
+    const foodPanel = $("entryFoodPanel");
+    foodPanel.classList.toggle("hidden", !showFood);
+    if (showFood) {
+      $("entryMealPills").querySelectorAll(".meal-pill").forEach((p) => {
+        p.classList.toggle("active", p.dataset.meal === state.modalMealType);
+      });
+      const dishBox = $("entryQuickDishes");
+      const curFoodVal = $("entryFoodInput").value.trim();
+      const dishes = (state.quickDishes && state.quickDishes.length ? state.quickDishes : ["牛肉面", "拿铁", "盖浇饭", "麻辣烫", "奶茶", "水果"]).slice(0, 8);
+      dishBox.innerHTML = dishes
+        .map(
+          (d) =>
+            `<button type="button" class="dish-quick-btn hand${curFoodVal.includes(d) ? " picked" : ""}" data-dish="${esc(d)}">${esc(d)}</button>`
+        )
+        .join("");
+      dishBox.querySelectorAll(".dish-quick-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const dish = btn.dataset.dish;
+          const inp = $("entryFoodInput");
+          const cur = inp.value.trim();
+          if (!cur) {
+            inp.value = dish;
+          } else if (!cur.includes(dish)) {
+            inp.value = `${cur}、${dish}`;
+          }
+          renderModalState();
+        });
+      });
+    }
 
     // Quick tags
     const quickList = (state.settings.quick_tags || "午饭,外卖,通勤,聚餐,日杂,咖啡")
@@ -929,6 +1058,10 @@
     const txTime = $("entryTimeInput").value || nowTimeStr();
     const note = $("entryNoteInput").value.trim();
     const tags = Array.from(state.modalTags).join(",");
+    const selCat = getCategory(state.modalCatId);
+    const isFood = isFoodCategory(selCat);
+    const foodItems = $("entryFoodInput").value.trim();
+    const mealType = isFood || foodItems ? (state.modalMealType || (isFood ? guessMealType(selCat, txTime) : "")) : "";
 
     if (state.editTxId) {
       try {
@@ -942,6 +1075,8 @@
             tx_time: txTime,
             note,
             tags,
+            food_items: foodItems,
+            meal_type: mealType,
           }),
         });
         closeEntryModal();
@@ -964,6 +1099,8 @@
       tx_time: txTime,
       note,
       tags,
+      food_items: foodItems,
+      meal_type: mealType,
     };
     closeEntryModal();
     await saveExpensePayload(payload);
@@ -1433,6 +1570,147 @@
     $("authOverlay").classList.add("hidden");
   }
 
+  /* ===================== Food Journal Module ===================== */
+
+  async function loadFoodView() {
+    try {
+      const data = await apiFetch(`/api/analytics/food?month=${state.selectedMonth}`);
+      state.foodData = data;
+      if (data.quick_dishes && data.quick_dishes.length) {
+        state.quickDishes = data.quick_dishes;
+      }
+      renderFoodView();
+    } catch (err) {
+      if (err.message !== "UNAUTHORIZED") showToast("加载美食手账失败");
+    }
+  }
+
+  function renderFoodView() {
+    const fa = state.foodData;
+    if (!fa) return;
+    const [, m] = fa.month.split("-");
+    $("foodMonthKicker").textContent = `${Number(m)} 月干饭一共花了`;
+    $("foodMonthTotal").innerHTML = fmtBigHTML(fa.total_cents);
+
+    $("foodMetaBadges").innerHTML = `
+      <span class="stat-pill num">占总消费 ${fa.food_share_pct.toFixed(1)}%</span>
+      <span class="stat-pill num">日均 ¥${fmtYuan(fa.daily_avg_cents)}</span>
+      <span class="stat-pill num">餐均 ¥${fmtYuan(fa.avg_per_meal_cents)}</span>
+      <span class="stat-pill hand">共 ${fa.count} 顿</span>
+    `;
+
+    // Top dishes wall
+    const dishEl = $("foodTopDishes");
+    if (!fa.top_dishes || !fa.top_dishes.length) {
+      dishEl.innerHTML = `<div class="muted text-xs">记一笔带「吃了什么」的美食，这里就会自动生成你的吃货榜单 🍜</div>`;
+      $("foodDishCountHint").textContent = "等待第一顿";
+    } else {
+      $("foodDishCountHint").textContent = state.foodDishFilter ? `已筛：${state.foodDishFilter}` : "点菜名可筛选";
+      dishEl.innerHTML = fa.top_dishes
+        .map(
+          (d) => `
+          <button type="button" class="dish-rank-chip hand${state.foodDishFilter === d.name ? " active" : ""}" data-dish-filter="${esc(d.name)}">
+            <span>${esc(d.name)}</span>
+            <span class="dish-rank-meta mono">×${d.count} · ¥${fmtWhole(d.total_cents)}</span>
+          </button>`
+        )
+        .join("");
+      dishEl.querySelectorAll(".dish-rank-chip").forEach((b) => {
+        b.addEventListener("click", () => {
+          const name = b.dataset.dishFilter;
+          state.foodDishFilter = state.foodDishFilter === name ? "" : name;
+          renderFoodView();
+        });
+      });
+    }
+
+    // Meal cards
+    const mealGrid = $("foodMealGrid");
+    mealGrid.innerHTML = (fa.by_meal || [])
+      .map((mb) => {
+        const meta = MEAL_META[mb.meal_type] || MEAL_META.other;
+        const active = state.foodMealFilter === mb.meal_type;
+        return `
+          <button type="button" class="meal-card sk-thin${active ? " active" : ""}" data-meal-filter="${esc(mb.meal_type)}">
+            <div class="meal-card-top">
+              <span class="hand bold">${meta.emoji} ${esc(mb.label)}</span>
+              <span class="mono text-xs muted">${mb.count} 笔</span>
+            </div>
+            <div class="meal-card-amt num">¥${fmtYuan(mb.total_cents)}</div>
+            <div class="meal-card-bar"><span style="width:${Math.min(100, Math.max(mb.total_cents > 0 ? 4 : 0, mb.percent)).toFixed(1)}%"></span></div>
+          </button>`;
+      })
+      .join("");
+    mealGrid.querySelectorAll(".meal-card").forEach((b) => {
+      b.addEventListener("click", () => {
+        const mk = b.dataset.mealFilter;
+        state.foodMealFilter = state.foodMealFilter === mk ? "" : mk;
+        renderFoodView();
+      });
+    });
+
+    const hasFilter = Boolean(state.foodMealFilter || state.foodDishFilter);
+    $("foodClearFilterBtn").classList.toggle("hidden", !hasFilter);
+
+    // Filter transactions for daily food menu wall
+    let filtered = (fa.transactions || []).slice();
+    if (state.foodMealFilter) {
+      filtered = filtered.filter((t) => {
+        const eff = t.meal_type || (t.category_icon === "i-cup" || (t.category_name || "").includes("饮") ? "drink" : "other");
+        return eff === state.foodMealFilter;
+      });
+    }
+    if (state.foodDishFilter) {
+      filtered = filtered.filter(
+        (t) => (t.food_items || "").includes(state.foodDishFilter) || (t.note || "").includes(state.foodDishFilter)
+      );
+    }
+
+    const filterLabels = [];
+    if (state.foodMealFilter && MEAL_META[state.foodMealFilter]) filterLabels.push(MEAL_META[state.foodMealFilter].label);
+    if (state.foodDishFilter) filterLabels.push(state.foodDishFilter);
+    $("foodLogTitle").textContent = filterLabels.length ? `🍜 干饭手账 · ${filterLabels.join(" / ")}` : "🍜 每日干饭手账";
+    $("foodLogCount").textContent = `共 ${filtered.length} 笔`;
+
+    const groupsEl = $("foodLogGroups");
+    if (!filtered.length) {
+      groupsEl.innerHTML = `
+        <div class="sheet-card sk-thin empty-receipt">
+          <div class="hand">还没有对应的美食记录 🥢</div>
+          <button type="button" class="sk-pill pop-sm btn-primary hand" id="emptyFoodAddBtn">记一顿好吃的</button>
+        </div>`;
+      const btn = $("emptyFoodAddBtn");
+      if (btn) btn.addEventListener("click", () => openEntryModal(null, { foodMode: true, mealType: state.foodMealFilter || "" }));
+      return;
+    }
+
+    const byDate = new Map();
+    for (const tx of filtered) {
+      if (!byDate.has(tx.tx_date)) byDate.set(tx.tx_date, []);
+      byDate.get(tx.tx_date).push(tx);
+    }
+    let html = "";
+    for (const [dStr, items] of byDate.entries()) {
+      const dt = parseDateParts(dStr);
+      const sum = items.reduce((s, x) => s + x.amount_cents, 0);
+      html += `
+        <div class="ledger-day-card sk-thin">
+          <div class="ledger-day-head mono">
+            <span>${dStr} ${WEEKDAYS_FULL[dt.getDay()]}（${items.length} 餐）</span>
+            <b class="num">¥${fmtYuan(sum)}</b>
+          </div>
+          <div>${items.map((t, i) => txRowHTML(t, i, items.length)).join("")}</div>
+        </div>`;
+    }
+    groupsEl.innerHTML = html;
+    groupsEl.querySelectorAll(".tx-row[data-tx-id]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const found = filtered.find((x) => x.id === Number(b.dataset.txId));
+        if (found) openEntryModal(found);
+      });
+    });
+  }
+
   /* ===================== View Switching & Toast ===================== */
 
   function switchView(name) {
@@ -1442,6 +1720,7 @@
       b.classList.toggle("active", b.dataset.view === name);
     });
     if (name === "journal") renderJournal();
+    if (name === "food") loadFoodView();
     if (name === "calendar") renderCalendarView();
     if (name === "ledger") loadLedgerView();
     if (name === "stats") loadStatsView();
@@ -1476,10 +1755,21 @@
     document.querySelectorAll(".desk-tab, .dock-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
+    $("mobileCalBtn").addEventListener("click", () => switchView(state.view === "calendar" ? "journal" : "calendar"));
     $("mobileLedgerBtn").addEventListener("click", () => switchView(state.view === "ledger" ? "journal" : "ledger"));
     $("brandBtn").addEventListener("click", () => {
       if (state.today) selectDate(state.today);
       switchView("journal");
+    });
+
+    // Food module actions
+    $("foodQuickAddBtn").addEventListener("click", () =>
+      openEntryModal(null, { foodMode: true, mealType: state.foodMealFilter || "", prefillDish: state.foodDishFilter || "" })
+    );
+    $("foodClearFilterBtn").addEventListener("click", () => {
+      state.foodMealFilter = "";
+      state.foodDishFilter = "";
+      renderFoodView();
     });
 
     // Month switcher
@@ -1505,8 +1795,8 @@
     window.addEventListener("online", () => flushOfflineQueue(false));
 
     // Quick-add triggers
-    $("deskAddBtn").addEventListener("click", () => openEntryModal(null));
-    $("mobileAddBtn").addEventListener("click", () => openEntryModal(null));
+    $("deskAddBtn").addEventListener("click", () => openEntryModal(null, { foodMode: state.view === "food" }));
+    $("mobileAddBtn").addEventListener("click", () => openEntryModal(null, { foodMode: state.view === "food" }));
     $("deskBudgetSticky").addEventListener("click", () => switchView("settings"));
     $("calBudgetSticky").addEventListener("click", () => switchView("settings"));
     $("calJumpJournalBtn").addEventListener("click", () => switchView("journal"));
@@ -1514,6 +1804,12 @@
     // Desktop inline quick-add
     $("inlineSaveBtn").addEventListener("click", submitInlineQuickAdd);
     $("inlineAmountInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitInlineQuickAdd();
+      }
+    });
+    $("inlineFoodInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         submitInlineQuickAdd();
@@ -1537,6 +1833,12 @@
     $("entryYesterdayBtn").addEventListener("click", () => {
       $("entryDateInput").value = shiftDate(state.today || formatDateLocal(new Date()), -1);
     });
+    $("entryMealPills").querySelectorAll(".meal-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        state.modalMealType = state.modalMealType === pill.dataset.meal ? "" : pill.dataset.meal;
+        renderModalState();
+      });
+    });
     $("entryAccountBtn").addEventListener("click", () => {
       if (!state.accounts.length) return;
       const idx = state.accounts.findIndex((a) => a.id === state.modalAccId);
@@ -1546,6 +1848,29 @@
     $("entryDeleteBtn").addEventListener("click", deleteEditingTx);
     $("entryKeypad").querySelectorAll(".key-btn").forEach((b) => {
       b.addEventListener("click", () => handleKeypadPress(b.dataset.key));
+    });
+
+    // One-tap mobile pairing link generator
+    $("genPairLinkBtn").addEventListener("click", async () => {
+      try {
+        const res = await apiFetch("/api/auth/issue-device", {
+          method: "POST",
+          body: JSON.stringify({ device_name: "手机一键直连" }),
+        });
+        const base = new URL("./", document.baseURI).href;
+        const link = `${base}#autologin=${encodeURIComponent(res.token)}`;
+        const out = $("pairLinkOutput");
+        out.value = link;
+        out.classList.remove("hidden");
+        out.select();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(link).catch(() => {});
+        }
+        showToast("已生成并复制手机一键登录链接 ✓");
+        await loadSettingsView();
+      } catch (err) {
+        showToast(err.message);
+      }
     });
 
     // Ledger filters
