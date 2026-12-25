@@ -184,11 +184,11 @@
                   </div>
                 </div>
 
-                <!-- Tilted Kraft Sticky Note: Budget & Daily Spendable -->
+                <!-- Tilted Kraft Sticky Note: Monthly Budget -->
                 <div class="sticky-note ruled-paper sk-thin" id="deskBudgetSticky" role="button" tabindex="0" title="点击修改月预算">
                   <div class="tape tape-stripe sticky-tape"></div>
                   <div class="hand sticky-line1" id="deskBudgetLine1">本月预算 ¥3,000（已用 0%）</div>
-                  <div class="sticky-line2" id="deskBudgetLine2">每天还能花 <span class="brush-hl num bold">¥100</span></div>
+                  <div class="sticky-line2" id="deskBudgetLine2">本月剩余 <span class="brush-hl num bold">¥3,000</span></div>
                 </div>
               </div>
 
@@ -245,7 +245,7 @@
                     </svg>
                     <div class="num big-amount mobile-big" id="mobileDayTotal">0<sup class="cents">.00</sup></div>
                   </div>
-                  <div class="mobile-meta" id="mobileMonthMeta">本月 0 · 每日可花 0</div>
+                  <div class="mobile-meta" id="mobileMonthMeta">本月累计 ¥0.00 · 共 0 笔</div>
                 </div>
                 <div class="mobile-doodle deco-only">
                   <svg width="26" height="26"><use href="#d-star"/></svg>
@@ -296,21 +296,17 @@
                   </div>
                 </div>
                 <div id="inlineCatRow" class="inline-cats"></div>
-                <div id="inlineFoodRow" class="inline-food-row">
-                  <select id="inlineMealSelect" class="sk-thin inline-chip" aria-label="餐次">
-                    <option value="">自动餐次</option>
-                    <option value="breakfast">🌅 早餐</option>
-                    <option value="lunch">☀️ 午餐</option>
-                    <option value="dinner">🌙 晚餐</option>
-                    <option value="snack">🍢 加餐</option>
-                    <option value="drink">☕ 饮品</option>
-                  </select>
-                  <input id="inlineFoodInput" type="text" class="sk-thin inline-note hand" placeholder="🍜 吃了什么？（如：牛肉面、冰美式）" maxlength="100" />
-                </div>
                 <div class="inline-bottom">
                   <input id="inlineDateInput" type="date" class="sk-thin inline-chip mono" aria-label="消费日期" />
-                  <select id="inlineAccountSelect" class="sk-thin inline-chip" aria-label="支付方式"></select>
-                  <input id="inlineNoteInput" type="text" class="sk-thin inline-note hand" placeholder="写一句备注..." maxlength="80" />
+                  <select id="inlineMealSelect" class="sk-thin inline-chip hidden" aria-label="餐次">
+                    <option value="">自动餐次</option>
+                    <option value="breakfast">早餐</option>
+                    <option value="lunch">午餐</option>
+                    <option value="dinner">晚餐</option>
+                    <option value="snack">加餐</option>
+                    <option value="drink">饮品</option>
+                  </select>
+                  <input id="inlineNoteInput" type="text" class="sk-thin inline-note hand" placeholder="吃了什么 / 备注..." maxlength="120" />
                   <button type="button" class="sk-pill pop-sm btn-primary hand bold" id="inlineSaveBtn">记下 ↵</button>
                 </div>
               </div>
@@ -379,7 +375,7 @@
               </div>
               <div class="sticky-note ruled-paper sk-thin compact-sticky" id="calBudgetSticky">
                 <div class="hand sticky-line1" id="calBudgetLine1">预算 ¥3,000</div>
-                <div class="sticky-line2" id="calBudgetLine2">每日可花 <span class="brush-hl num bold">¥100</span></div>
+                <div class="sticky-line2" id="calBudgetLine2">剩余 <span class="brush-hl num bold">¥3,000</span></div>
               </div>
             </div>
             <div class="budget-track sk-thin">
@@ -426,14 +422,13 @@
             </div>
 
             <div class="filter-panel sk-thin">
-              <input id="ledgerSearchInput" type="search" class="sk-thin field-input" placeholder="搜索备注、#标签、分类或支付方式..." />
+              <input id="ledgerSearchInput" type="search" class="sk-thin field-input" placeholder="搜索备注、美食、#标签或分类..." />
               <div class="filter-row">
                 <select id="ledgerScopeSelect" class="sk-thin inline-chip">
                   <option value="month">仅看当前月</option>
                   <option value="all">查看全部月份</option>
                 </select>
                 <select id="ledgerCatSelect" class="sk-thin inline-chip"></select>
-                <select id="ledgerAccSelect" class="sk-thin inline-chip"></select>
                 <button type="button" class="sk-thin mini-btn" id="ledgerResetBtn">重置</button>
               </div>
             </div>
@@ -505,7 +500,7 @@
             <section class="sheet-card sk-thin settings-card">
               <div class="tape tape-dot card-tape"></div>
               <h3 class="hand card-title">💰 月度预算设置</h3>
-              <p class="text-xs muted mb-sm">设定每月预算后，手账会自动计算「每日可花」和日历超支红点。</p>
+              <p class="text-xs muted mb-sm">设定每月预算后，手账会显示本月预算进度与剩余额度。</p>
               <div class="form-grid">
                 <label class="field-label">默认月预算（元，0 表示不限）
                   <input id="setDefBudgetInput" type="number" step="10" min="0" class="sk-thin field-input num" />
@@ -566,17 +561,6 @@
                 </select>
                 <input id="newCatColor" type="color" value="#e89a6e" class="sk-thin color-pick" title="选择贴纸底色" />
                 <button type="button" class="sk-thin mini-btn btn-accent" id="addCatBtn">＋ 新增</button>
-              </div>
-            </section>
-
-            <!-- Accounts Manager -->
-            <section class="sheet-card sk-thin settings-card">
-              <h3 class="hand card-title">💳 支付渠道管理</h3>
-              <p class="text-xs muted mb-sm">只记录支付方式用于筛选统计，不强制扣减余额。</p>
-              <div id="setAccList" class="chip-manage-list"></div>
-              <div class="add-inline-row mt-sm">
-                <input id="newAccName" type="text" class="sk-thin field-input" placeholder="新增渠道（如：花呗 / 信用卡）" maxlength="12" />
-                <button type="button" class="sk-thin mini-btn btn-accent" id="addAccBtn">＋ 新增</button>
               </div>
             </section>
 
@@ -657,23 +641,22 @@
 
       <div class="entry-head">
         <div class="row-gap">
-          <span class="sk-thin inline-badge hand bold" id="entryModalTitle">记一笔花费</span>
+          <span class="entry-title hand bold" id="entryModalTitle">记一笔</span>
           <button type="button" class="sk-thin mini-btn danger-btn hidden" id="entryDeleteBtn">删除</button>
         </div>
-        <div class="row-gap">
-          <button type="button" class="sk-thin mini-btn" id="entryTodayBtn">今天</button>
-          <button type="button" class="sk-thin mini-btn" id="entryYesterdayBtn">昨天</button>
-          <input id="entryDateInput" type="date" class="sk-thin date-mini mono" aria-label="日期" />
-          <button type="button" class="sk-thin icon-btn" id="entryCloseBtn" aria-label="关闭">✕</button>
+        <div class="entry-head-right">
+          <div class="entry-date-group">
+            <button type="button" class="date-quick-btn" id="entryTodayBtn">今天</button>
+            <button type="button" class="date-quick-btn" id="entryYesterdayBtn">昨天</button>
+            <input id="entryDateInput" type="date" class="date-mini mono" aria-label="日期" />
+          </div>
+          <button type="button" class="entry-close-btn" id="entryCloseBtn" aria-label="关闭">✕</button>
         </div>
       </div>
 
-      <!-- Ruled Kraft Amount Display -->
+      <!-- Compact Ruled Kraft Amount Display -->
       <div class="amount-box ruled-paper sk">
-        <div class="amount-box-left">
-          <span class="hand bold">花了</span>
-          <input id="entryTimeInput" type="time" class="mono time-mini" aria-label="时间" />
-        </div>
+        <input id="entryTimeInput" type="time" class="mono time-mini" aria-label="时间" />
         <div class="amount-box-right">
           <span class="hand amt-yen">¥</span>
           <span id="entryExprDisplay" class="num entry-amt-display">0.00</span>
@@ -683,36 +666,31 @@
 
       <!-- Watercolor Offset Sticker Category Grid -->
       <div class="entry-cat-section">
-        <div class="entry-cat-head">
-          <span class="hand bold text-xs">挑一个贴纸分类</span>
-          <span class="text-xs muted" id="entrySelectedCatName">已选：餐饮</span>
-        </div>
         <div id="entryCatGrid" class="entry-cat-grid"></div>
       </div>
 
-      <!-- Dedicated Food Module Strip: Meal Type + What I Ate + Quick Dish Chips -->
-      <div id="entryFoodPanel" class="entry-food-panel ruled-paper sk-thin">
-        <div class="meal-pill-row" id="entryMealPills">
-          <button type="button" class="meal-pill" data-meal="breakfast">🌅 早餐</button>
-          <button type="button" class="meal-pill" data-meal="lunch">☀️ 午餐</button>
-          <button type="button" class="meal-pill" data-meal="dinner">🌙 晚餐</button>
-          <button type="button" class="meal-pill" data-meal="snack">🍢 加餐</button>
-          <button type="button" class="meal-pill" data-meal="drink">☕ 饮品</button>
-        </div>
-        <input id="entryFoodInput" type="text" class="sk-thin field-input hand mt-xs" placeholder="🍜 吃了什么？（如：加蛋牛肉面、冰美式）" maxlength="120" />
-        <div id="entryQuickDishes" class="quick-dishes-row"></div>
+      <!-- Lightweight Meal Segmented Strip (Food / Drink Categories Only) -->
+      <div id="entryMealRow" class="meal-seg-bar">
+        <button type="button" class="meal-seg" data-meal="breakfast">早餐</button>
+        <button type="button" class="meal-seg" data-meal="lunch">午餐</button>
+        <button type="button" class="meal-seg" data-meal="dinner">晚餐</button>
+        <button type="button" class="meal-seg" data-meal="snack">加餐</button>
+        <button type="button" class="meal-seg" data-meal="drink">饮品</button>
       </div>
 
-      <!-- Payment Channel + Note -->
+      <!-- Unified Single Input Row: What I Ate / Note + Optional # Toggle -->
       <div class="entry-meta-row">
-        <button type="button" class="sk-thin pop-sm acc-cycle-btn" id="entryAccountBtn">💳 微信 ▾</button>
-        <input id="entryNoteInput" type="text" class="sk-thin field-input hand" placeholder="写一句备注（可选）..." maxlength="80" />
+        <input id="entryPrimaryInput" type="text" class="sk-thin field-input hand" placeholder="写一句备注（可选）" maxlength="120" autocomplete="off" />
+        <button type="button" class="sk-thin more-toggle-btn mono" id="entryMoreBtn" aria-expanded="false" title="标签与补充备注">#</button>
       </div>
 
-      <!-- Quick Hand-Drawn Dashed Tags -->
-      <div class="entry-tags-row">
+      <!-- Contextual Quick-Dish Suggestions (Shown on Input Focus / Toggle) -->
+      <div id="entryDishSuggest" class="quick-dishes-row hidden"></div>
+
+      <!-- Collapsible Optional Tags & Extra Note Drawer -->
+      <div id="entryExtrasPanel" class="entry-extras-panel hidden">
         <div id="entryQuickTags" class="quick-tags-wrap"></div>
-        <span class="hand text-xs muted deco-only" style="white-space:nowrap">记完盖章~</span>
+        <input id="entryExtraNoteInput" type="text" class="sk-thin field-input hand extra-note-input hidden" placeholder="补充备注（可选，如店名、同行人）" maxlength="80" />
       </div>
 
       <!-- Hand-Drawn Numeric Calculator Keypad -->
