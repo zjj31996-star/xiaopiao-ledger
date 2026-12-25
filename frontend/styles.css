@@ -1456,6 +1456,14 @@ button { cursor: pointer; background: none; border: none; padding: 0; }
   padding: 12px 14px;
 }
 
+.icon-btn.spinning svg {
+  animation: spin360 700ms linear infinite;
+}
+@keyframes spin360 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 @media (min-width: 1024px) {
   .food-hero-grid { grid-template-columns: 1.25fr 1fr; }
   .meal-cards-grid { grid-template-columns: repeat(5, 1fr); }

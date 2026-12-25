@@ -1,4 +1,4 @@
-const CACHE_NAME = "xiaopiao-static-v2";
+const CACHE_NAME = "xiaopiao-static-v3";
 
 function scopeBase() {
   return self.registration ? self.registration.scope : new URL("./", self.location.href).href;

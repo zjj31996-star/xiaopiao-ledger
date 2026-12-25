@@ -20,7 +20,7 @@ import (
 	"github.com/zjj31996-star/xiaopiao-ledger/internal/db"
 )
 
-const AppVersion = "1.1.1"
+const AppVersion = "1.1.2"
 
 type Server struct {
 	store      *db.Store

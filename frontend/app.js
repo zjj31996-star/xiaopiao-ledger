@@ -59,6 +59,9 @@
     envPassLocked: false,
     // Toast undo timer
     toastTimer: null,
+    clientVersion: "",
+    isRefreshing: false,
+    lastAutoSyncAt: 0,
     pendingUndoId: null,
   };
 
@@ -223,7 +226,7 @@
     const tok = getToken();
     if (tok) headers["Authorization"] = "Bearer " + tok;
 
-    const resp = await fetch(appUrl(url), Object.assign({}, opts, { headers, credentials: "same-origin" }));
+    const resp = await fetch(appUrl(url), Object.assign({ cache: "no-store" }, opts, { headers, credentials: "same-origin" }));
     if (resp.status === 401) {
       showAuthOverlay();
       throw new Error("UNAUTHORIZED");
@@ -446,10 +449,49 @@
 
   async function loadBootstrap() {
     const data = await apiFetch("/api/bootstrap");
+    if (state.clientVersion && data.version && data.version !== state.clientVersion) {
+      if ("caches" in window) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        } catch {}
+      }
+      window.location.reload();
+      return;
+    }
+    if (data.version) state.clientVersion = data.version;
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify(data));
     } catch {}
     hydrateBootstrap(data, false);
+  }
+
+  async function refreshAllData(manual = true) {
+    if (state.isRefreshing) return;
+    if (!$("authOverlay").classList.contains("hidden")) return;
+    state.isRefreshing = true;
+    state.lastAutoSyncAt = Date.now();
+    const btn = $("refreshDataBtn");
+    if (btn) btn.classList.add("spinning");
+    try {
+      if (readQueue().length > 0 && navigator.onLine) {
+        await flushOfflineQueue(true);
+      }
+      await loadBootstrap();
+      if (state.view === "food") await loadFoodView();
+      else if (state.view === "calendar") renderCalendarView();
+      else if (state.view === "ledger") await loadLedgerView();
+      else if (state.view === "stats") await loadStatsView();
+      else if (state.view === "settings") await loadSettingsView();
+      if (manual) showToast("数据已更新 ✓");
+    } catch (err) {
+      if (manual && err?.message !== "UNAUTHORIZED") {
+        showToast("刷新失败，请检查网络");
+      }
+    } finally {
+      state.isRefreshing = false;
+      if (btn) btn.classList.remove("spinning");
+    }
   }
 
   function hydrateBootstrap(data, isCached) {
@@ -1796,6 +1838,17 @@
         await apiFetch("/api/settings", { method: "PUT", body: JSON.stringify({ theme: next }) });
       } catch {}
     });
+
+    // Refresh & foreground auto-sync
+    $("refreshDataBtn").addEventListener("click", () => refreshAllData(true));
+    const triggerAutoSync = () => {
+      if (document.visibilityState === "hidden") return;
+      if (!$("entryModal").classList.contains("hidden")) return;
+      if (Date.now() - state.lastAutoSyncAt < 4000) return;
+      refreshAllData(false);
+    };
+    document.addEventListener("visibilitychange", triggerAutoSync);
+    window.addEventListener("focus", triggerAutoSync);
 
     // Sync badge click
     $("syncBadgeBtn").addEventListener("click", () => flushOfflineQueue(false));
