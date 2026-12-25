@@ -1,0 +1,77 @@
+name: Build Android APK (XiaoPiao Ledger)
+
+on:
+  push:
+    branches: ["main", "master"]
+    paths:
+      - "android-app/**"
+      - "frontend/icon.svg"
+      - ".github/workflows/build-android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install Capacitor dependencies & sync web assets
+        working-directory: android-app
+        run: |
+          npm install
+          npm run sync:web
+          npx cap add android
+          npx cap sync android
+
+      - name: Enable cleartext fallback for LAN/Tailscale testing
+        working-directory: android-app
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
+            sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$MANIFEST"
+          fi
+
+      - name: Compile Android Debug APK (directly installable)
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK
+        run: |
+          cp android-app/android/app/build/outputs/apk/debug/app-debug.apk XiaoPiao-android.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XiaoPiao-android-apk
+          path: XiaoPiao-android.apk
+          retention-days: 30
+
+      - name: Publish public direct-download APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" XiaoPiao-android.apk --clobber
+          else
+            gh release create "$TAG" XiaoPiao-android.apk \
+              --title "小票本 XiaoPiao Ledger (最新版服务端 + 安卓热更新 APK)" \
+              --notes "直接下载 XiaoPiao-android.apk 安装到安卓手机，首次绑定自己的 VPS 地址后永久热更新。"
+          fi

@@ -1,0 +1,23 @@
+[Unit]
+Description=XiaoPiao Ledger (小票本 · 极轻每日消费手账)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/xiaopiao-ledger
+EnvironmentFile=-/opt/xiaopiao-ledger/.env
+Environment=TZ=Asia/Shanghai
+Environment=XIAOPIAO_ADDR=127.0.0.1:18910
+Environment=XIAOPIAO_DATA_DIR=/opt/xiaopiao-ledger/data
+Environment=GOMEMLIMIT=28MiB
+Environment=GOGC=40
+ExecStart=/opt/xiaopiao-ledger/xiaopiao-ledger
+Restart=always
+RestartSec=3
+MemoryMax=48M
+CPUQuota=30%
+OOMScoreAdjust=500
+
+[Install]
+WantedBy=multi-user.target

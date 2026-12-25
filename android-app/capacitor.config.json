@@ -1,0 +1,14 @@
+{
+  "appId": "com.xiaopiao.ledger",
+  "appName": "小票本",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#f3e7d3"
+  }
+}

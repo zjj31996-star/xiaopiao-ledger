@@ -1,0 +1,52 @@
+name: Build Linux Server Binaries (XiaoPiao Ledger)
+
+on:
+  push:
+    branches: ["main", "master"]
+    paths:
+      - "main.go"
+      - "go.mod"
+      - "go.sum"
+      - "internal/**"
+      - "frontend/**"
+      - ".github/workflows/build-server.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-server:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run tests & vet
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build static single binaries (linux/amd64 & linux/arm64)
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o xiaopiao-ledger-linux-amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o xiaopiao-ledger-linux-arm64 .
+          ls -lh xiaopiao-ledger-linux-*
+
+      - name: Upload server binaries to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" xiaopiao-ledger-linux-amd64 xiaopiao-ledger-linux-arm64 --clobber
+          else
+            gh release create "$TAG" xiaopiao-ledger-linux-amd64 xiaopiao-ledger-linux-arm64 \
+              --title "小票本 XiaoPiao Ledger (最新版服务端 + 安卓热更新 APK)" \
+              --notes "单文件 Go 服务端二进制（内置前端资源，零依赖，常驻内存 ~15 MB），VPS 下载即可直接运行。"
+          fi

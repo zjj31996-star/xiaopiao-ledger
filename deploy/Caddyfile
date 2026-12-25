@@ -1,0 +1,7 @@
+# 海外 VPS 的 Caddy 自动 HTTPS 反代配置
+# 前提：已把 pay.你的域名.com 的 DNS A 记录解析到你的 VPS 公网 IP
+# 直接追加到你现有的 Caddyfile 末尾并 reload caddy 即可，0 额外内存开销
+
+pay.你的域名.com {
+    reverse_proxy 127.0.0.1:18910
+}

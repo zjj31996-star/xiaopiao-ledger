@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-handdrawn="rich">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f3e7d3" id="metaThemeColor" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>小票本 · 每日消费手账</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css?v=__ASSET_VER__" />
+</head>
+<body>
+  <!-- Inline Hand-Drawn SVG Filters, Pencil-Hatch Patterns & Icon Sprite (Zero External Dependencies) -->
+  <svg width="0" height="0" class="svg-defs" aria-hidden="true">
+    <defs>
+      <filter id="rough">
+        <feTurbulence type="fractalNoise" baseFrequency="0.042" numOctaves="2" seed="11" />
+        <feDisplacementMap in="SourceGraphic" scale="2.6" />
+      </filter>
+      <filter id="rough-sm">
+        <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="5" />
+        <feDisplacementMap in="SourceGraphic" scale="1.5" />
+      </filter>
+
+      <!-- Colored-pencil diagonal hatch patterns (CSS-variable driven for light & dark themes) -->
+      <pattern id="hatch-1" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+        <rect width="8" height="8" class="h1-bg" />
+        <path d="M0 4 H8" class="h1-line" stroke-width="1.2" />
+      </pattern>
+      <pattern id="hatch-2" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+        <rect width="7" height="7" class="h2-bg" />
+        <path d="M0 3 H7 M0 6.5 H7" class="h2-line" stroke-width="1.3" />
+      </pattern>
+      <pattern id="hatch-3" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+        <rect width="6" height="6" class="h3-bg" />
+        <path d="M0 2.5 H6 M0 5.5 H6" class="h3-line" stroke-width="1.4" />
+      </pattern>
+      <pattern id="hatch-4" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+        <rect width="5" height="5" class="h4-bg" />
+        <path d="M0 2 H5 M0 4.5 H5" class="h4-line" stroke-width="1.4" />
+      </pattern>
+      <pattern id="hatch-gold" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+        <rect width="8" height="8" fill="var(--mari)" />
+        <path d="M0 4 H8" stroke="#c98014" stroke-width="2" stroke-opacity=".42" />
+      </pattern>
+      <pattern id="hatch-over" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+        <rect width="7" height="7" fill="var(--stamp)" />
+        <path d="M0 3.5 H7" stroke="#7d1f18" stroke-width="2" stroke-opacity=".4" />
+      </pattern>
+
+      <!-- Category Hand-Drawn Line Icons -->
+      <symbol id="i-bowl" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M3.2 12.2h17.6c-.4 4.8-4.2 7.8-8.8 7.8s-8.4-3-8.8-7.8z"/><path d="M13.8 3.2l-2.8 7.5M18.8 4.2l-4.8 6.5"/><path d="M8.2 20.8h7.6"/></g></symbol>
+      <symbol id="i-subway" viewBox="0 0 24 24"><g class="ic-stroke"><rect x="5" y="3.2" width="14" height="13.8" rx="3.5"/><path d="M5.4 10.4h13.2"/><circle cx="9" cy="13.7" r=".8" fill="currentColor"/><circle cx="15" cy="13.7" r=".8" fill="currentColor"/><path d="M8 20.8l2-3.6M16 20.8l-2-3.6"/></g></symbol>
+      <symbol id="i-cup" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M4.6 9.4h11.2v4.8a5 5 0 0 1-5 5h-1.2a5 5 0 0 1-5-5z"/><path d="M15.9 10.6h2a2.2 2.2 0 0 1 0 4.4h-2"/><path d="M8.5 3.4c-1.1 1.2 1 2 0 3.4M12 3.2c-1.1 1.2 1 2 0 3.4"/></g></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M5.5 8.5h13l1.2 11.2H4.3z"/><path d="M9 8.5V6.6a3 3 0 0 1 6 0v1.9"/><path d="M9.5 12.6c.8 1.2 4.2 1.2 5 0"/></g></symbol>
+      <symbol id="i-basket" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M3 10.2h18l-2.2 9H5.2z"/><path d="M7.2 10l4.1-6.2M16.8 10l-4.1-6.2"/><path d="M9.5 13.4v3M14.5 13.4v3"/></g></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M3.8 11.2L12 4.2l8.2 7"/><path d="M6.2 9.8v9.8h11.6V9.8"/><path d="M10.2 19.6v-5h3.6v5"/></g></symbol>
+      <symbol id="i-film" viewBox="0 0 24 24"><g class="ic-stroke"><rect x="3.5" y="6" width="17" height="12.4" rx="2"/><path d="M3.8 9.6h16.4M8 6l1.6 3.6M13 6l1.6 3.6"/></g></symbol>
+      <symbol id="i-pill" viewBox="0 0 24 24"><g class="ic-stroke"><rect x="3.4" y="8.6" width="17.2" height="7.6" rx="3.8" transform="rotate(-32 12 12.4)"/><path d="M10 9.2l4 6"/></g></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M4 5.4c3-.9 5.8-.4 8 1.4 2.2-1.8 5-2.3 8-1.4v13c-3-.9-5.8-.4-8 1.4-2.2-1.8-5-2.3-8-1.4z"/><path d="M12 6.8v13"/></g></symbol>
+      <symbol id="i-gift" viewBox="0 0 24 24"><g class="ic-stroke"><rect x="4" y="9.2" width="16" height="10.6" rx="1.8"/><path d="M3.2 9.2h17.6M12 9.2v10.6"/><path d="M12 9c-1.6-3.6-5.5-3.8-5.1-1.3.3 1.4 3.1 1.3 5.1 1.3zM12 9c1.6-3.6 5.5-3.8 5.1-1.3-.3 1.4-3.1 1.3-5.1 1.3z"/></g></symbol>
+      <symbol id="i-pet" viewBox="0 0 24 24"><g class="ic-stroke"><circle cx="7.5" cy="9" r="2"/><circle cx="16.5" cy="9" r="2"/><circle cx="10.2" cy="5.8" r="1.7"/><circle cx="13.8" cy="5.8" r="1.7"/><path d="M7 15.8c0-2.6 2.2-4.5 5-4.5s5 1.9 5 4.5c0 2-1.8 3.2-5 3.2s-5-1.2-5-3.2z"/></g></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M9 17.5V6.5l10-2V15"/><circle cx="6.8" cy="17.8" r="2.2"/><circle cx="16.8" cy="15.5" r="2.2"/></g></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M12 20s-7.5-4.6-8-9.8C3.6 6.6 6.4 4.5 9 5.3c1.4.4 2.4 1.5 3 2.7.6-1.2 1.6-2.3 3-2.7 2.6-.8 5.4 1.3 5 4.9-.5 5.2-8 9.8-8 9.8z"/></g></symbol>
+      <symbol id="i-coin" viewBox="0 0 24 24"><g class="ic-stroke"><circle cx="12" cy="12" r="8.5"/><path d="M9.2 8.8L12 12.2l2.8-3.4M12 12.2v4.6M9.5 12.6h5M9.5 14.8h5"/></g></symbol>
+
+      <!-- Navigation Hand-Drawn Icons -->
+      <symbol id="n-receipt" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M5.8 3.4h12.4v17.2l-2-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2-1.5-2.1 1.5z"/><path d="M9 8.4h6M9 12h6M9 15.4h3.4"/></g></symbol>
+      <symbol id="n-cal" viewBox="0 0 24 24"><g class="ic-stroke"><rect x="3.8" y="5.2" width="16.4" height="14.8" rx="2.4"/><path d="M3.8 9.8h16.4M8.4 3.4v3.4M15.6 3.4v3.4"/><circle cx="12" cy="14.6" r="1.4"/></g></symbol>
+      <symbol id="n-list" viewBox="0 0 24 24"><g class="ic-stroke"><circle cx="10.5" cy="10.5" r="6"/><path d="M15.2 15.2L20 20"/></g></symbol>
+      <symbol id="n-chart" viewBox="0 0 24 24"><g class="ic-stroke"><path d="M4 20.2h16.4"/><path d="M6.6 16.8v-5M11.2 16.8V6.6M15.8 16.8v-7.4"/></g></symbol>
+      <symbol id="n-user" viewBox="0 0 24 24"><g class="ic-stroke"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M5.8 5.8l1.6 1.6M16.6 16.6l1.6 1.6M5.8 18.2l1.6-1.6M16.6 7.4l1.6-1.6"/></g></symbol>
+
+      <!-- Doodles & Mascot -->
+      <symbol id="cat-peek" viewBox="0 0 110 56">
+        <g>
+          <path d="M26 52 C24 30 30 22 36 10 L46 21 C53 18 62 18 69 21 L79 10 C85 22 90 30 88 52 Z" fill="#f3b278" transform="translate(2,2)"/>
+          <path d="M24 52 C23 30 29 21 35 9 L45 20 C52 17 61 17 68 20 L78 9 C84 21 89 30 87 52" fill="#f7c896" stroke="#3b2b20" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M51 19 v7 M56.5 18 v9 M62 19 v7" stroke="#c86b3c" stroke-width="2" stroke-linecap="round"/>
+          <path d="M36 14 L34 21 L41 20 Z" fill="#f09a8b"/>
+          <path d="M77 14 L79 21 L72 20 Z" fill="#f09a8b"/>
+          <path d="M40 34 Q44 30 48 34 M65 34 Q69 30 73 34" fill="none" stroke="#3b2b20" stroke-width="2" stroke-linecap="round"/>
+          <ellipse cx="38" cy="39" rx="4.5" ry="2.5" fill="#f08f7d" opacity=".65"/>
+          <ellipse cx="75" cy="39" rx="4.5" ry="2.5" fill="#f08f7d" opacity=".65"/>
+          <path d="M54 37 Q56.5 40 59 37 M56.5 38.5 Q54 42 51 40 M56.5 38.5 Q59 42 62 40" fill="none" stroke="#3b2b20" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M28 36 L15 34 M28 40 L16 42 M85 36 L98 34 M85 40 L97 42" stroke="#3b2b20" stroke-width="1.5" stroke-linecap="round"/>
+          <ellipse cx="30" cy="50" rx="8" ry="5.5" fill="#fffaf0" stroke="#3b2b20" stroke-width="2"/>
+          <ellipse cx="83" cy="50" rx="8" ry="5.5" fill="#fffaf0" stroke="#3b2b20" stroke-width="2"/>
+          <path d="M28 48 v4 M32 48 v4 M81 48 v4 M85 48 v4" stroke="#3b2b20" stroke-width="1.4" stroke-linecap="round"/>
+        </g>
+      </symbol>
+      <symbol id="d-star" viewBox="0 0 28 28"><g><path d="M14 3l2.6 7.4 7.6.3-6 4.7 2.1 7.4L14 18.5 7.7 22.8l2.1-7.4-6-4.7 7.6-.3z" fill="var(--mari)" opacity=".65" transform="translate(1.5,1.5)"/><path class="ic-stroke" d="M14 3l2.6 7.4 7.6.3-6 4.7 2.1 7.4L14 18.5 7.7 22.8l2.1-7.4-6-4.7 7.6-.3z"/></g></symbol>
+      <symbol id="d-sun" viewBox="0 0 32 32"><g><circle cx="17" cy="17" r="6.5" fill="var(--mari)" opacity=".72"/><circle cx="16" cy="16" r="6" class="ic-stroke"/><path class="ic-stroke" d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/></g></symbol>
+      <symbol id="d-moon" viewBox="0 0 32 32"><g><path d="M22 19.5A9 9 0 0 1 12.5 8a9 9 0 1 0 11.5 11.5z" fill="var(--mari)" opacity=".72" transform="translate(1.5,1.5)"/><path class="ic-stroke" d="M22 19.5A9 9 0 0 1 12.5 8a9 9 0 1 0 11.5 11.5z"/></g></symbol>
+      <symbol id="d-sprig" viewBox="0 0 44 44"><g><path d="M8 38 C16 28 24 18 36 8" class="ic-stroke" style="color:var(--sage)"/><path d="M18 26 C12 22 10 15 16 12 C21 15 21 21 18 26 Z" fill="#a9b36b" opacity=".75" stroke="var(--ink)" stroke-width="1.5"/><path d="M25 18 C25 11 31 8 36 12 C34 18 29 19 25 18 Z" fill="#8ea36c" opacity=".75" stroke="var(--ink)" stroke-width="1.5"/><path d="M22 25 C28 24 34 27 32 33 C26 33 23 29 22 25 Z" fill="#a9b36b" opacity=".68" stroke="var(--ink)" stroke-width="1.5"/></g></symbol>
+      <symbol id="d-coffee" viewBox="0 0 44 44"><g><path d="M10 18h18v11a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8z" fill="#e7b887" opacity=".7" transform="translate(2,2)"/><path d="M10 18h18v11a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8z" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M28 20h4a4 4 0 0 1 0 8h-4" class="ic-stroke"/><path d="M8 38h22" class="ic-stroke"/><path d="M15 8c-2 2.5 2 4 0 7M21 7c-2 2.5 2 4 0 7" class="ic-stroke" style="color:var(--ink-3)"/></g></symbol>
+      <symbol id="d-arrow" viewBox="0 0 54 28"><g class="ic-stroke"><path d="M3 22 C15 21 28 16 46 7"/><path d="M38 5.2 L47.5 6.8 L43.5 15.2"/></g></symbol>
+      <symbol id="d-clip" viewBox="0 0 28 32"><path class="ic-stroke" d="M9.5 8v12.5a4.5 4.5 0 0 0 9 0V6a3 3 0 0 0-6 0v14a1.5 1.5 0 0 0 3 0V9"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Auth Lock Overlay -->
+  <div id="authOverlay" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="auth-card dot-paper sk pop">
+      <div class="tape tape-gingham auth-tape"></div>
+      <div class="auth-icon"><svg width="42" height="42"><use href="#d-sun"/></svg></div>
+      <h1 id="authTitle" class="hand auth-title">小票本上锁啦</h1>
+      <p class="auth-sub">输入你的手账口令，解锁本机持久登录</p>
+      <form id="authForm" class="auth-form">
+        <input id="authPassInput" type="password" class="sk-thin field-input" placeholder="输入手账口令" autocomplete="current-password" required />
+        <input id="authDeviceInput" type="text" class="sk-thin field-input" placeholder="设备备注（如：我的手机 / 办公电脑）" maxlength="40" />
+        <button type="submit" class="sk-pill pop btn-primary btn-block hand" id="authSubmitBtn">打开手账本 ↵</button>
+        <div id="authErr" class="err-msg"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appShell" class="app-shell">
+    <div class="book-shell">
+      <div class="book-pages dot-paper">
+        <!-- Desktop Top Journal Bar -->
+        <header class="top-bar">
+          <div class="top-left">
+            <button type="button" class="brand-ribbon sk-thin pop-sm" id="brandBtn" title="回到今天">
+              <span class="hand" id="brandTitle">小票本</span>
+            </button>
+            <svg width="22" height="26" class="deco-only desk-only top-clip"><use href="#d-clip"/></svg>
+
+            <nav class="desk-nav" aria-label="主导航">
+              <button type="button" class="desk-tab active" data-view="journal">📖 手账</button>
+              <button type="button" class="desk-tab" data-view="ledger">🧾 流水</button>
+              <button type="button" class="desk-tab" data-view="stats">📊 统计</button>
+              <button type="button" class="desk-tab" data-view="settings">⚙ 设置</button>
+            </nav>
+          </div>
+
+          <div class="top-center">
+            <button type="button" class="sk-thin icon-btn" id="prevMonthBtn" aria-label="上个月">‹</button>
+            <button type="button" class="month-pill hand" id="monthLabelBtn">2026年 · 12月</button>
+            <button type="button" class="sk-thin icon-btn" id="nextMonthBtn" aria-label="下个月">›</button>
+          </div>
+
+          <div class="top-right">
+            <button type="button" class="sk-thin sync-pill hidden" id="syncBadgeBtn" title="点击立即同步离线记录">
+              <span class="sync-dot"></span><span id="syncBadgeText">待同步 0</span>
+            </button>
+            <button type="button" class="sk-thin icon-btn mobile-only" id="mobileLedgerBtn" aria-label="搜索流水" title="流水与搜索">
+              <svg width="18" height="18"><use href="#n-list"/></svg>
+            </button>
+            <button type="button" class="sk-thin icon-btn" id="themeToggleBtn" aria-label="切换主题" title="切换浅色/深色">
+              <svg width="20" height="20" id="themeIcon"><use href="#d-sun"/></svg>
+            </button>
+            <button type="button" class="sk-pill pop btn-primary desk-only" id="deskAddBtn">
+              ＋ 记一笔 <span class="kbd mono">N</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- VIEW 1: JOURNAL (Desktop open two-page binder / Mobile today journal) -->
+        <main id="view-journal" class="view active">
+          <!-- Spine & Bronze Binder Coils (Desktop journal spread only) -->
+          <div class="spine-crease desk-only" aria-hidden="true"></div>
+          <div class="coils-layer desk-only" id="coilsLayer" aria-hidden="true"></div>
+
+          <div class="journal-spread">
+            <!-- LEFT PAGE (Desktop: monthly overview + pencil calendar + category bar) -->
+            <section class="page-left desk-only">
+              <div class="month-hero-row">
+                <div>
+                  <div class="hand hero-kicker" id="deskMonthKicker">本月一共花了</div>
+                  <div class="big-amount-wrap">
+                    <svg class="brush-underline" viewBox="0 0 248 22" preserveAspectRatio="none">
+                      <path d="M4 13 Q 36 5 74 13 T 156 12 T 242 13" fill="none" stroke="var(--mari)" stroke-width="11" stroke-linecap="round" opacity=".62" />
+                    </svg>
+                    <div class="num big-amount" id="deskMonthTotal">0<sup class="cents">.00</sup></div>
+                  </div>
+                </div>
+
+                <!-- Tilted Kraft Sticky Note: Budget & Daily Spendable -->
+                <div class="sticky-note ruled-paper sk-thin" id="deskBudgetSticky" role="button" tabindex="0" title="点击修改月预算">
+                  <div class="tape tape-stripe sticky-tape"></div>
+                  <div class="hand sticky-line1" id="deskBudgetLine1">本月预算 ¥3,000（已用 0%）</div>
+                  <div class="sticky-line2" id="deskBudgetLine2">每天还能花 <span class="brush-hl num bold">¥100</span></div>
+                </div>
+              </div>
+
+              <!-- Colored-Pencil Budget Progress Bar -->
+              <div class="budget-track sk-thin" id="deskBudgetTrack">
+                <svg class="budget-svg" viewBox="0 0 500 18" preserveAspectRatio="none">
+                  <rect id="deskBudgetFill" x="0" y="0" width="0" height="18" fill="url(#hatch-gold)" />
+                  <path id="deskBudgetMarker" d="M0 0 V18" stroke="var(--ink)" stroke-width="2.5" />
+                </svg>
+              </div>
+
+              <!-- Monthly Colored-Pencil Heatmap Calendar -->
+              <div class="cal-weekdays hand">
+                <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
+              </div>
+              <div id="deskCalendarGrid" class="cal-grid"></div>
+
+              <div class="cal-legend">
+                <span class="hand">少</span>
+                <span class="leg-box empty"></span>
+                <svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="url(#hatch-1)" stroke="var(--ink)" stroke-width="1.3"/></svg>
+                <svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="url(#hatch-2)" stroke="var(--ink)" stroke-width="1.3"/></svg>
+                <svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="url(#hatch-3)" stroke="var(--ink)" stroke-width="1.3"/></svg>
+                <svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="url(#hatch-4)" stroke="var(--ink)" stroke-width="1.3"/></svg>
+                <span class="hand">多</span>
+                <span class="leg-over"><span class="over-dot"></span>超出日均线</span>
+              </div>
+
+              <!-- Crayon Category Proportion Bar -->
+              <div class="cat-ratio-box">
+                <div class="cat-ratio-head">
+                  <span class="hand bold">花去哪儿了 · 分类占比</span>
+                  <span class="hand muted" id="deskTopCatHint">记一笔看看吧</span>
+                </div>
+                <div id="deskCatBar" class="cat-bar sk-thin"></div>
+                <div id="deskCatLegend" class="cat-legend"></div>
+              </div>
+            </section>
+
+            <!-- MOBILE HEADER STRIP & DAY SUMMARY (Mobile Only) -->
+            <section class="mobile-only mobile-hero">
+              <div id="mobileWeekStrip" class="week-strip"></div>
+
+              <div class="mobile-day-summary">
+                <div class="mobile-day-left">
+                  <div class="hand hero-kicker flex-row">
+                    <span id="mobileDayKicker">今天花了</span>
+                    <svg width="36" height="16" class="deco-only"><use href="#d-arrow"/></svg>
+                  </div>
+                  <div class="big-amount-wrap">
+                    <svg class="brush-underline" viewBox="0 0 196 24" preserveAspectRatio="none">
+                      <path d="M5 14 Q 32 6 64 13 T 132 12 T 190 13" fill="none" stroke="var(--mari)" stroke-width="11" stroke-linecap="round" opacity=".62" />
+                      <path d="M8 18 Q 40 12 78 17 T 150 16 T 186 17" fill="none" stroke="var(--terra)" stroke-width="2.2" stroke-linecap="round" opacity=".52" />
+                    </svg>
+                    <div class="num big-amount mobile-big" id="mobileDayTotal">0<sup class="cents">.00</sup></div>
+                  </div>
+                  <div class="mobile-meta" id="mobileMonthMeta">本月 0 · 每日可花 0</div>
+                </div>
+                <div class="mobile-doodle deco-only">
+                  <svg width="26" height="26"><use href="#d-star"/></svg>
+                  <div class="hand doodle-note" id="mobileMoodNote">认真生活<br/>每一天~</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- RIGHT PAGE (Desktop) / RECEIPT BODY (Mobile) -->
+            <section class="page-right">
+              <div class="doodle doodle-tr deco-only desk-only"><svg width="28" height="28"><use href="#d-star"/></svg></div>
+              <div class="doodle doodle-br deco-only desk-only"><svg width="36" height="36"><use href="#d-coffee"/></svg></div>
+
+              <!-- Daily Torn-Edge Receipt with Peeking Tabby Cat -->
+              <div class="receipt-wrap">
+                <svg class="cat-peek deco-only" width="96" height="49"><use href="#cat-peek"/></svg>
+                <div class="tape tape-gingham receipt-tape-l"></div>
+                <div class="tape tape-dot receipt-tape-r desk-only"></div>
+
+                <div class="receipt" id="dailyReceipt">
+                  <div class="receipt-head mono">
+                    <span id="receiptDateTitle">12/24 周四</span>
+                    <span id="receiptNo">NO.0000</span>
+                  </div>
+                  <div class="p-dash"></div>
+                  <div id="receiptRows" class="receipt-rows"></div>
+                  <div class="double-line"></div>
+                  <div class="receipt-foot">
+                    <span class="hand bold">合计 · 支出</span>
+                    <span class="num bold receipt-total" id="receiptTotal">0.00</span>
+                  </div>
+                  <div class="stamp" id="receiptStamp">
+                    <span class="hand stamp-main">已记</span>
+                    <span class="mono stamp-date" id="stampDate">12.24</span>
+                  </div>
+                </div>
+                <div class="doodle receipt-sprig deco-only"><svg width="36" height="36"><use href="#d-sprig"/></svg></div>
+              </div>
+
+              <!-- Desktop Inline Quick-Add Kraft Card -->
+              <div class="inline-add ruled-paper sk desk-only" id="inlineAddCard">
+                <div class="tape tape-stripe inline-tape"></div>
+                <div class="inline-top">
+                  <span class="sk-thin inline-badge hand bold">记一笔花费</span>
+                  <div class="inline-amt-wrap">
+                    <span class="hand amt-yen">¥</span>
+                    <input id="inlineAmountInput" type="text" inputmode="decimal" class="num inline-amt-input" placeholder="0.00" title="支持 18+6 简单算式" autocomplete="off" />
+                  </div>
+                </div>
+                <div id="inlineCatRow" class="inline-cats"></div>
+                <div class="inline-bottom">
+                  <input id="inlineDateInput" type="date" class="sk-thin inline-chip mono" aria-label="消费日期" />
+                  <select id="inlineAccountSelect" class="sk-thin inline-chip" aria-label="支付方式"></select>
+                  <input id="inlineNoteInput" type="text" class="sk-thin inline-note hand" placeholder="写一句备注..." maxlength="80" />
+                  <button type="button" class="sk-pill pop-sm btn-primary hand bold" id="inlineSaveBtn">记下 ↵</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <!-- VIEW 2: CALENDAR (Mobile full month heatmap + tapped day receipt) -->
+        <main id="view-calendar" class="view">
+          <div class="single-page">
+            <div class="cal-page-top">
+              <div>
+                <div class="hand hero-kicker" id="calMonthKicker">本月一共花了</div>
+                <div class="num big-amount small-big" id="calMonthTotal">0<sup class="cents">.00</sup></div>
+              </div>
+              <div class="sticky-note ruled-paper sk-thin compact-sticky" id="calBudgetSticky">
+                <div class="hand sticky-line1" id="calBudgetLine1">预算 ¥3,000</div>
+                <div class="sticky-line2" id="calBudgetLine2">每日可花 <span class="brush-hl num bold">¥100</span></div>
+              </div>
+            </div>
+            <div class="budget-track sk-thin">
+              <svg class="budget-svg" viewBox="0 0 500 18" preserveAspectRatio="none">
+                <rect id="calBudgetFill" x="0" y="0" width="0" height="18" fill="url(#hatch-gold)" />
+              </svg>
+            </div>
+            <div class="cal-weekdays hand mt-md">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+            </div>
+            <div id="mobileCalendarGrid" class="cal-grid"></div>
+            <div class="cal-legend">
+              <span class="hand">少</span>
+              <span class="leg-box empty"></span>
+              <svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="url(#hatch-1)" stroke="var(--ink)" stroke-width="1.3"/></svg>
+              <svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="url(#hatch-2)" stroke="var(--ink)" stroke-width="1.3"/></svg>
+              <svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="url(#hatch-3)" stroke="var(--ink)" stroke-width="1.3"/></svg>
+              <svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="url(#hatch-4)" stroke="var(--ink)" stroke-width="1.3"/></svg>
+              <span class="hand">多</span>
+              <span class="leg-over"><span class="over-dot"></span>超日均线</span>
+            </div>
+
+            <div class="mt-lg">
+              <div class="section-head">
+                <span class="hand bold" id="calSelectedTitle">12/24 明细</span>
+                <button type="button" class="sk-thin mini-btn" id="calJumpJournalBtn">去当日小票 →</button>
+              </div>
+              <div id="calDayRows" class="sheet-card sk-thin"></div>
+            </div>
+          </div>
+        </main>
+
+        <!-- VIEW 3: LEDGER (Search, filter chips, grouped by day) -->
+        <main id="view-ledger" class="view">
+          <div class="single-page">
+            <div class="section-head">
+              <div>
+                <h2 class="hand page-title">消费流水</h2>
+                <div class="muted text-sm" id="ledgerSummaryMeta">本月共 0 笔 · 合计 ¥0.00</div>
+              </div>
+              <div class="row-gap">
+                <button type="button" class="sk-thin mini-btn" id="ledgerExportCsvBtn">导出 CSV</button>
+              </div>
+            </div>
+
+            <div class="filter-panel sk-thin">
+              <input id="ledgerSearchInput" type="search" class="sk-thin field-input" placeholder="搜索备注、#标签、分类或支付方式..." />
+              <div class="filter-row">
+                <select id="ledgerScopeSelect" class="sk-thin inline-chip">
+                  <option value="month">仅看当前月</option>
+                  <option value="all">查看全部月份</option>
+                </select>
+                <select id="ledgerCatSelect" class="sk-thin inline-chip"></select>
+                <select id="ledgerAccSelect" class="sk-thin inline-chip"></select>
+                <button type="button" class="sk-thin mini-btn" id="ledgerResetBtn">重置</button>
+              </div>
+            </div>
+
+            <div id="ledgerGroups" class="ledger-groups"></div>
+          </div>
+        </main>
+
+        <!-- VIEW 4: STATS (Month / Year analytics + hand-drawn SVG charts) -->
+        <main id="view-stats" class="view">
+          <div class="single-page">
+            <div class="section-head">
+              <div class="seg-toggle sk-thin">
+                <button type="button" class="seg-btn active" data-period="month">按月统计</button>
+                <button type="button" class="seg-btn" data-period="year">按年统计</button>
+              </div>
+              <div class="row-gap" id="statsYearSwitcher" style="display:none">
+                <button type="button" class="sk-thin icon-btn" id="prevYearBtn">‹</button>
+                <span class="hand bold" id="statsYearLabel">2026年</span>
+                <button type="button" class="sk-thin icon-btn" id="nextYearBtn">›</button>
+              </div>
+            </div>
+
+            <div class="stats-hero-grid">
+              <div class="sheet-card sk-thin stats-kpi">
+                <div class="hand muted" id="statsTotalLabel">本月总支出</div>
+                <div class="num big-amount small-big" id="statsTotalAmt">0<sup class="cents">.00</sup></div>
+                <div class="stats-badges" id="statsCompareBadges"></div>
+              </div>
+              <div class="ruled-paper sk-thin stats-kpi">
+                <div class="hand muted" id="statsAvgLabel">日均花费</div>
+                <div class="num stats-sub-amt" id="statsAvgAmt">¥0.00</div>
+                <div class="text-sm muted" id="statsCountLine">共记了 0 笔小票</div>
+              </div>
+            </div>
+
+            <div class="sheet-card sk-thin mt-md">
+              <div class="section-head tight">
+                <span class="hand bold" id="statsBarTitle">每日花费趋势</span>
+                <span class="text-xs muted" id="statsBarHint">虚线为日均预算线</span>
+              </div>
+              <div id="statsBarChart" class="svg-chart-wrap"></div>
+            </div>
+
+            <div class="stats-two-col mt-md">
+              <div class="sheet-card sk-thin">
+                <div class="section-head tight">
+                  <span class="hand bold">分类排行榜</span>
+                  <span class="text-xs muted">点分类可筛流水</span>
+                </div>
+                <div id="statsCatBar" class="cat-bar sk-thin mb-sm"></div>
+                <div id="statsCatList" class="cat-rank-list"></div>
+              </div>
+              <div class="sheet-card sk-thin">
+                <div class="section-head tight">
+                  <span class="hand bold">大额消费 Top</span>
+                  <span class="text-xs muted">本周期最高</span>
+                </div>
+                <div id="statsTopList" class="top-list"></div>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <!-- VIEW 5: SETTINGS -->
+        <main id="view-settings" class="view">
+          <div class="single-page settings-grid">
+            <!-- Budget Settings -->
+            <section class="sheet-card sk-thin settings-card">
+              <div class="tape tape-dot card-tape"></div>
+              <h3 class="hand card-title">💰 月度预算设置</h3>
+              <p class="text-xs muted mb-sm">设定每月预算后，手账会自动计算「每日可花」和日历超支红点。</p>
+              <div class="form-grid">
+                <label class="field-label">默认月预算（元，0 表示不限）
+                  <input id="setDefBudgetInput" type="number" step="10" min="0" class="sk-thin field-input num" />
+                </label>
+                <label class="field-label">默认日均红点线（元，留空则按月预算自动均分）
+                  <input id="setDefDailyInput" type="number" step="5" min="0" class="sk-thin field-input num" placeholder="自动均分" />
+                </label>
+              </div>
+              <div class="row-gap mt-sm">
+                <button type="button" class="sk-pill pop-sm btn-primary hand" id="saveDefBudgetBtn">保存默认预算</button>
+                <button type="button" class="sk-thin mini-btn" id="saveCurMonthBudgetBtn">仅设当前月专属预算</button>
+              </div>
+            </section>
+
+            <!-- Appearance & Hand-drawn toggle -->
+            <section class="sheet-card sk-thin settings-card">
+              <div class="tape tape-gingham card-tape"></div>
+              <h3 class="hand card-title">🎨 手账外观与手绘浓度</h3>
+              <div class="form-grid">
+                <label class="field-label">主题模式
+                  <select id="setThemeSelect" class="sk-thin field-input">
+                    <option value="light">午后手账（暖浅色）</option>
+                    <option value="dark">烛光夜账（暖深色）</option>
+                    <option value="auto">跟随系统</option>
+                  </select>
+                </label>
+                <label class="field-label">手绘装饰浓度
+                  <select id="setHanddrawnSelect" class="sk-thin field-input">
+                    <option value="rich">浓手绘（小猫、涂鸦、纸胶带全开）</option>
+                    <option value="minimal">简约手账（隐藏小猫与页边涂鸦）</option>
+                  </select>
+                </label>
+                <label class="field-label">手账本名称
+                  <input id="setTitleInput" type="text" maxlength="16" class="sk-thin field-input hand" />
+                </label>
+                <label class="field-label">记账快捷 #标签（逗号分隔）
+                  <input id="setTagsInput" type="text" maxlength="120" class="sk-thin field-input" />
+                </label>
+              </div>
+              <button type="button" class="sk-pill pop-sm btn-primary hand mt-sm" id="saveAppearanceBtn">保存外观设置</button>
+            </section>
+
+            <!-- Categories Manager -->
+            <section class="sheet-card sk-thin settings-card">
+              <h3 class="hand card-title">🏷 分类贴纸管理</h3>
+              <div id="setCatList" class="chip-manage-list"></div>
+              <div class="add-inline-row mt-sm">
+                <input id="newCatName" type="text" class="sk-thin field-input" placeholder="新分类名称（如：宠物）" maxlength="12" />
+                <select id="newCatIcon" class="sk-thin inline-chip">
+                  <option value="i-pet">🐾 宠物</option>
+                  <option value="i-music">🎵 音乐</option>
+                  <option value="i-heart">❤ 爱好</option>
+                  <option value="i-coin">🪙 其他</option>
+                  <option value="i-bowl">🍜 餐饮</option>
+                  <option value="i-cup">☕ 饮品</option>
+                  <option value="i-bag">🛍 购物</option>
+                  <option value="i-book">📚 学习</option>
+                </select>
+                <input id="newCatColor" type="color" value="#e89a6e" class="sk-thin color-pick" title="选择贴纸底色" />
+                <button type="button" class="sk-thin mini-btn btn-accent" id="addCatBtn">＋ 新增</button>
+              </div>
+            </section>
+
+            <!-- Accounts Manager -->
+            <section class="sheet-card sk-thin settings-card">
+              <h3 class="hand card-title">💳 支付渠道管理</h3>
+              <p class="text-xs muted mb-sm">只记录支付方式用于筛选统计，不强制扣减余额。</p>
+              <div id="setAccList" class="chip-manage-list"></div>
+              <div class="add-inline-row mt-sm">
+                <input id="newAccName" type="text" class="sk-thin field-input" placeholder="新增渠道（如：花呗 / 信用卡）" maxlength="12" />
+                <button type="button" class="sk-thin mini-btn btn-accent" id="addAccBtn">＋ 新增</button>
+              </div>
+            </section>
+
+            <!-- Offline Sync & Data Backup -->
+            <section class="sheet-card sk-thin settings-card">
+              <div class="tape tape-stripe card-tape"></div>
+              <h3 class="hand card-title">📦 离线队列与数据备份</h3>
+              <div class="backup-status" id="offlineQueueStatus">当前无待同步离线记录</div>
+              <div class="row-gap flex-wrap mt-sm">
+                <button type="button" class="sk-thin mini-btn" id="retrySyncBtn">立即同步队列</button>
+                <button type="button" class="sk-thin mini-btn" id="exportCsvAllBtn">导出全部 CSV</button>
+                <button type="button" class="sk-thin mini-btn" id="exportJsonBtn">导出 JSON 备份</button>
+                <label class="sk-thin mini-btn file-btn">
+                  导入 JSON 恢复
+                  <input id="importJsonInput" type="file" accept="application/json,.json" hidden />
+                </label>
+                <button type="button" class="sk-thin mini-btn" id="createServerBackupBtn">立即生成服务器快照</button>
+              </div>
+              <div id="serverBackupList" class="backup-list mt-sm"></div>
+            </section>
+
+            <!-- Security & Devices -->
+            <section class="sheet-card sk-thin settings-card">
+              <h3 class="hand card-title">🔐 口令保护与设备管理</h3>
+              <p class="text-xs muted mb-sm" id="authStatusHint">加载中...</p>
+              <div class="form-grid" id="passFormBox">
+                <input id="curPassInput" type="password" class="sk-thin field-input" placeholder="当前口令（首次设置可留空）" />
+                <input id="newPassInput" type="password" class="sk-thin field-input" placeholder="新口令（至少 4 位，留空则关闭保护）" />
+              </div>
+              <div class="row-gap mt-sm">
+                <button type="button" class="sk-thin mini-btn btn-accent" id="savePassBtn">保存口令</button>
+                <button type="button" class="sk-thin mini-btn danger-btn hidden" id="logoutBtn">退出当前设备</button>
+              </div>
+              <div id="deviceList" class="backup-list mt-sm"></div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Floating Cocoa-Ink Capsule Dock -->
+  <nav class="mobile-dock mobile-only" aria-label="底部导航">
+    <button type="button" class="dock-btn active" data-view="journal" aria-label="手账">
+      <svg width="23" height="23"><use href="#n-receipt"/></svg>
+      <span>手账</span>
+    </button>
+    <button type="button" class="dock-btn" data-view="calendar" aria-label="月历">
+      <svg width="23" height="23"><use href="#n-cal"/></svg>
+      <span>月历</span>
+    </button>
+    <button type="button" class="dock-add pop" id="mobileAddBtn" aria-label="记一笔">
+      <svg width="28" height="28" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class="dock-btn" data-view="stats" aria-label="统计">
+      <svg width="23" height="23"><use href="#n-chart"/></svg>
+      <span>统计</span>
+    </button>
+    <button type="button" class="dock-btn" data-view="settings" aria-label="设置">
+      <svg width="23" height="23"><use href="#n-user"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
+  <!-- 3-Second Quick-Add / Edit Drawer & Modal -->
+  <div id="entryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="entryModalTitle">
+    <div class="entry-sheet dot-paper">
+      <div class="sheet-handle"></div>
+      <div class="tape tape-dot modal-tape"></div>
+
+      <div class="entry-head">
+        <div class="row-gap">
+          <span class="sk-thin inline-badge hand bold" id="entryModalTitle">记一笔花费</span>
+          <button type="button" class="sk-thin mini-btn danger-btn hidden" id="entryDeleteBtn">删除</button>
+        </div>
+        <div class="row-gap">
+          <button type="button" class="sk-thin mini-btn" id="entryTodayBtn">今天</button>
+          <button type="button" class="sk-thin mini-btn" id="entryYesterdayBtn">昨天</button>
+          <input id="entryDateInput" type="date" class="sk-thin date-mini mono" aria-label="日期" />
+          <button type="button" class="sk-thin icon-btn" id="entryCloseBtn" aria-label="关闭">✕</button>
+        </div>
+      </div>
+
+      <!-- Ruled Kraft Amount Display -->
+      <div class="amount-box ruled-paper sk">
+        <div class="amount-box-left">
+          <span class="hand bold">花了</span>
+          <input id="entryTimeInput" type="time" class="mono time-mini" aria-label="时间" />
+        </div>
+        <div class="amount-box-right">
+          <span class="hand amt-yen">¥</span>
+          <span id="entryExprDisplay" class="num entry-amt-display">0.00</span>
+          <span class="caret"></span>
+        </div>
+      </div>
+
+      <!-- Watercolor Offset Sticker Category Grid -->
+      <div class="entry-cat-section">
+        <div class="entry-cat-head">
+          <span class="hand bold text-xs">挑一个贴纸分类</span>
+          <span class="text-xs muted" id="entrySelectedCatName">已选：餐饮</span>
+        </div>
+        <div id="entryCatGrid" class="entry-cat-grid"></div>
+      </div>
+
+      <!-- Payment Channel + Note -->
+      <div class="entry-meta-row">
+        <button type="button" class="sk-thin pop-sm acc-cycle-btn" id="entryAccountBtn">💳 微信 ▾</button>
+        <input id="entryNoteInput" type="text" class="sk-thin field-input hand" placeholder="写一句备注（可选）..." maxlength="80" />
+      </div>
+
+      <!-- Quick Hand-Drawn Dashed Tags -->
+      <div class="entry-tags-row">
+        <div id="entryQuickTags" class="quick-tags-wrap"></div>
+        <span class="hand text-xs muted deco-only" style="white-space:nowrap">记完盖章~</span>
+      </div>
+
+      <!-- Hand-Drawn Numeric Calculator Keypad -->
+      <div class="keypad" id="entryKeypad">
+        <button type="button" class="key-btn num" data-key="7">7</button>
+        <button type="button" class="key-btn num" data-key="8">8</button>
+        <button type="button" class="key-btn num" data-key="9">9</button>
+        <button type="button" class="key-btn key-op" data-key="back" aria-label="退格">⌫</button>
+
+        <button type="button" class="key-btn num" data-key="4">4</button>
+        <button type="button" class="key-btn num" data-key="5">5</button>
+        <button type="button" class="key-btn num" data-key="6">6</button>
+        <button type="button" class="key-btn key-op" data-key="+">＋</button>
+
+        <button type="button" class="key-btn num" data-key="1">1</button>
+        <button type="button" class="key-btn num" data-key="2">2</button>
+        <button type="button" class="key-btn num" data-key="3">3</button>
+        <button type="button" class="key-btn key-op" data-key="-">－</button>
+
+        <button type="button" class="key-btn num" data-key=".">.</button>
+        <button type="button" class="key-btn num" data-key="0">0</button>
+        <button type="button" class="key-btn key-save hand" data-key="save" id="entrySaveBtn">啪！记下 ✓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast with optional Undo action -->
+  <div id="toastBar" class="toast hidden" role="status" aria-live="polite">
+    <span id="toastText">已记下</span>
+    <button type="button" id="toastActionBtn" class="toast-action hidden">撤销</button>
+  </div>
+
+  <script src="/app.js?v=__ASSET_VER__"></script>
+</body>
+</html>

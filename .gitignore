@@ -1,0 +1,30 @@
+# Data, SQLite databases, backups, and secrets (NEVER commit personal ledger data)
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.env
+.env.*
+*.local.*
+
+# Build outputs
+xiaopiao-ledger
+xiaopiao-ledger-*
+*.exe
+dist/
+bin/
+
+# Android Capacitor build artifacts
+android-app/node_modules/
+android-app/www/
+android-app/android/
+*.apk
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

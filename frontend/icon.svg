@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="30" fill="#f3e7d3"/>
+  <!-- Soft warm watercolor wash -->
+  <circle cx="96" cy="34" r="28" fill="#f5be49" opacity="0.38"/>
+  <circle cx="30" cy="98" r="24" fill="#d86c47" opacity="0.22"/>
+  <!-- Torn receipt body -->
+  <path d="M30 24 L98 24 L98 96 L91 103 L84 96 L77 103 L70 96 L64 103 L57 96 L50 103 L43 96 L36 103 L30 96 Z"
+        fill="#fffaf0" stroke="#3b2b20" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Washi tape at top -->
+  <rect x="46" y="15" width="36" height="14" rx="2" transform="rotate(-4 64 22)"
+        fill="#f0a875" opacity="0.85" stroke="#3b2b20" stroke-width="2.5"/>
+  <!-- Marigold brush highlight -->
+  <path d="M41 56 Q64 51 87 56" fill="none" stroke="#f5be49" stroke-width="11" stroke-linecap="round"/>
+  <!-- Yen symbol -->
+  <g fill="none" stroke="#3b2b20" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M51 40 L64 55 L77 40"/>
+    <path d="M64 55 L64 76"/>
+    <path d="M52 60 L76 60"/>
+    <path d="M52 69 L76 69"/>
+  </g>
+  <!-- Tiny red stamp dot -->
+  <circle cx="85" cy="82" r="9.5" fill="none" stroke="#c23f34" stroke-width="2.8" stroke-dasharray="3 2"/>
+  <circle cx="85" cy="82" r="4.5" fill="#c23f34" opacity="0.8"/>
+</svg>
