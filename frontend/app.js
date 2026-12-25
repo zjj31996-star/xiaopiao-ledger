@@ -197,12 +197,17 @@
 
   /* ===================== API Client ===================== */
 
+  function appUrl(p) {
+    const clean = String(p || "").replace(/^\/+/, "");
+    return new URL(clean, document.baseURI).toString();
+  }
+
   async function apiFetch(url, opts = {}) {
     const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
     const tok = getToken();
     if (tok) headers["Authorization"] = "Bearer " + tok;
 
-    const resp = await fetch(url, Object.assign({}, opts, { headers, credentials: "same-origin" }));
+    const resp = await fetch(appUrl(url), Object.assign({}, opts, { headers, credentials: "same-origin" }));
     if (resp.status === 401) {
       showAuthOverlay();
       throw new Error("UNAUTHORIZED");
@@ -1571,7 +1576,7 @@
     });
     $("ledgerExportCsvBtn").addEventListener("click", () => {
       const m = state.ledgerMonthScope === "month" ? `?month=${state.selectedMonth}` : "";
-      window.location.href = `/api/export/csv${m}`;
+      window.location.href = appUrl(`/api/export/csv${m}`);
     });
 
     // Stats period switcher
@@ -1675,8 +1680,8 @@
 
     // Backups & export/import
     $("retrySyncBtn").addEventListener("click", () => flushOfflineQueue(false));
-    $("exportCsvAllBtn").addEventListener("click", () => (window.location.href = "/api/export/csv"));
-    $("exportJsonBtn").addEventListener("click", () => (window.location.href = "/api/export/json"));
+    $("exportCsvAllBtn").addEventListener("click", () => (window.location.href = appUrl("/api/export/csv")));
+    $("exportJsonBtn").addEventListener("click", () => (window.location.href = appUrl("/api/export/json")));
     $("importJsonInput").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -1787,7 +1792,7 @@
 
   function registerSW() {
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register(appUrl("sw.js")).catch(() => {});
     }
   }
 

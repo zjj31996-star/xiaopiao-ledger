@@ -1,9 +1,14 @@
-const CACHE_NAME = "xiaopiao-static-v1";
-const CORE_ASSETS = ["/", "/manifest.json", "/icon.svg"];
+const CACHE_NAME = "xiaopiao-static-v2";
+
+function scopeBase() {
+  return self.registration ? self.registration.scope : new URL("./", self.location.href).href;
+}
 
 self.addEventListener("install", (event) => {
+  const base = scopeBase();
+  const coreAssets = [base, new URL("manifest.json", base).href, new URL("icon.svg", base).href];
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(coreAssets)).then(() => self.skipWaiting())
   );
 });
 
@@ -21,8 +26,11 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // API requests: network-first (offline queue in app.js handles writes & cached reads)
-  if (url.pathname.startsWith("/api/")) {
+  const base = scopeBase();
+  const apiPrefix = new URL("api/", base).pathname;
+
+  // API requests: bypass SW cache (offline queue in app.js handles writes & cached reads)
+  if (url.pathname.startsWith(apiPrefix)) {
     return;
   }
 
@@ -36,6 +44,6 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match("/")))
+      .catch(() => caches.match(req).then((cached) => cached || caches.match(base)))
   );
 });

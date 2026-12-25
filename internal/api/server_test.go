@@ -92,3 +92,34 @@ func TestAPIAuthAndBatchSync(t *testing.T) {
 		t.Fatalf("csv export failed status=%d", rec.Code)
 	}
 }
+
+func TestSubpathBasePathRouting(t *testing.T) {
+	t.Setenv("XIAOPIAO_BASE_PATH", "/xp-demo")
+	store, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer store.Close()
+
+	mockFS := fstest.MapFS{
+		"index.html": {Data: []byte("<html>__ASSET_VER__</html>")},
+		"app.js":     {Data: []byte("console.log('ok');")},
+	}
+	h := NewServer(store, mockFS).Handler()
+
+	// Missing trailing slash redirects to /xp-demo/
+	req := httptest.NewRequest(http.MethodGet, "/xp-demo", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusPermanentRedirect || rec.Header().Get("Location") != "/xp-demo/" {
+		t.Fatalf("expected 308 -> /xp-demo/, got %d loc=%q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	// Subpath API works seamlessly
+	req = httptest.NewRequest(http.MethodGet, "/xp-demo/api/health", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("xiaopiao-ledger")) {
+		t.Fatalf("subpath health failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}

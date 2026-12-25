@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -19,14 +20,26 @@ import (
 	"github.com/zjj31996-star/xiaopiao-ledger/internal/db"
 )
 
-const AppVersion = "1.0.0"
+const AppVersion = "1.0.1"
 
 type Server struct {
 	store      *db.Store
 	auth       *auth.Manager
 	frontendFS fs.FS
 	bootVer    string
+	basePath   string
 	mux        *http.ServeMux
+}
+
+func normalizeBasePath(raw string) string {
+	p := strings.TrimSpace(raw)
+	if p == "" || p == "/" {
+		return ""
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return strings.TrimRight(p, "/")
 }
 
 func NewServer(store *db.Store, frontendFS fs.FS) *Server {
@@ -35,6 +48,7 @@ func NewServer(store *db.Store, frontendFS fs.FS) *Server {
 		auth:       auth.NewManager(store),
 		frontendFS: frontendFS,
 		bootVer:    strconv.FormatInt(time.Now().Unix(), 36),
+		basePath:   normalizeBasePath(os.Getenv("XIAOPIAO_BASE_PATH")),
 		mux:        http.NewServeMux(),
 	}
 	s.registerRoutes()
@@ -43,6 +57,26 @@ func NewServer(store *db.Store, frontendFS fs.FS) *Server {
 
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Support optional XIAOPIAO_BASE_PATH (e.g., /xiaopiao or /xp-xxxx) when proxy preserves prefix
+		if s.basePath != "" {
+			if r.URL.Path == s.basePath {
+				target := s.basePath + "/"
+				if r.URL.RawQuery != "" {
+					target += "?" + r.URL.RawQuery
+				}
+				http.Redirect(w, r, target, http.StatusPermanentRedirect)
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, s.basePath+"/") {
+				r2 := r.Clone(r.Context())
+				r2.URL.Path = strings.TrimPrefix(r.URL.Path, s.basePath)
+				if r2.URL.Path == "" {
+					r2.URL.Path = "/"
+				}
+				r = r2
+			}
+		}
+
 		// Lightweight security & CORS headers (safe for Capacitor Android WebView & PWA)
 		if origin := r.Header.Get("Origin"); origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
