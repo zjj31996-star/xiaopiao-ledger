@@ -495,11 +495,34 @@
   }
 
   function hydrateBootstrap(data, isCached) {
-    state.today = data.today || formatDateLocal(new Date());
-    state.currentMonth = data.current_month || state.today.slice(0, 7);
-    if (!state.selectedMonth) state.selectedMonth = state.currentMonth;
-    if (!state.selectedDate) state.selectedDate = state.today;
-    if (!state.statsYear) state.statsYear = state.today.slice(0, 4);
+    const prevToday = state.today;
+    const prevCurrentMonth = state.currentMonth;
+    const localToday = formatDateLocal(new Date());
+    const dataToday = data.today || localToday;
+    const cacheStaleDay = isCached && dataToday !== localToday;
+
+    const newToday = cacheStaleDay ? localToday : dataToday;
+    const newCurrentMonth = cacheStaleDay
+      ? localToday.slice(0, 7)
+      : (data.current_month || newToday.slice(0, 7));
+
+    const wasOnPrevToday = !state.selectedDate || (prevToday && state.selectedDate === prevToday);
+    const wasOnPrevMonth = !state.selectedMonth || (prevCurrentMonth && state.selectedMonth === prevCurrentMonth);
+
+    state.today = newToday;
+    state.currentMonth = newCurrentMonth;
+
+    if (wasOnPrevToday) {
+      state.selectedDate = newToday;
+      const dIn = $("inlineDateInput");
+      if (dIn) dIn.value = newToday;
+    }
+    if (wasOnPrevMonth) {
+      state.selectedMonth = newCurrentMonth;
+    }
+    if (!state.statsYear || (prevToday && state.statsYear === prevToday.slice(0, 4) && newToday.slice(0, 4) !== prevToday.slice(0, 4))) {
+      state.statsYear = newToday.slice(0, 4);
+    }
 
     state.categories = data.categories || [];
     state.accounts = data.accounts || [];
@@ -519,10 +542,16 @@
     }
 
     if (state.selectedMonth === state.currentMonth && data.month_summary) {
-      state.monthSummary = data.month_summary;
+      if (!cacheStaleDay || data.month_summary.month === state.selectedMonth) {
+        state.monthSummary = data.month_summary;
+      }
     }
-    if (state.selectedDate === state.today && data.today_txs) {
-      state.dayTxs = data.today_txs;
+    if (state.selectedDate === state.today) {
+      if (cacheStaleDay) {
+        state.dayTxs = [];
+      } else if (data.today_txs) {
+        state.dayTxs = data.today_txs;
+      }
     }
 
     applyAppearance();
@@ -1839,16 +1868,22 @@
       } catch {}
     });
 
-    // Refresh & foreground auto-sync
+    // Refresh, foreground auto-sync & midnight date rollover
     $("refreshDataBtn").addEventListener("click", () => refreshAllData(true));
     const triggerAutoSync = () => {
       if (document.visibilityState === "hidden") return;
       if (!$("entryModal").classList.contains("hidden")) return;
-      if (Date.now() - state.lastAutoSyncAt < 4000) return;
+      const dayChanged = Boolean(state.today && formatDateLocal(new Date()) !== state.today);
+      if (!dayChanged && Date.now() - state.lastAutoSyncAt < 4000) return;
       refreshAllData(false);
     };
     document.addEventListener("visibilitychange", triggerAutoSync);
     window.addEventListener("focus", triggerAutoSync);
+    setInterval(() => {
+      if (state.today && formatDateLocal(new Date()) !== state.today) {
+        triggerAutoSync();
+      }
+    }, 60000);
 
     // Sync badge click
     $("syncBadgeBtn").addEventListener("click", () => flushOfflineQueue(false));
